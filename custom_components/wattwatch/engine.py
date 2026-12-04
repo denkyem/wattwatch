@@ -962,6 +962,9 @@ class Engine:
                     )
                 )
 
+        if DETECTOR_AWAY in self.detectors and self._occ:
+            ov = self.overrides.away_extra_w
+            self.limits.setdefault("away_extra_w", round(ov if ov else max(0.5, t.abs_kwh) * 1000 / 2))
         result.limits = dict(self.limits)
         result.confidence = round(min(result.daily_confidence, result.base_confidence), 3)
         result.learning = result.confidence < s.min_confidence

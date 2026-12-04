@@ -11,7 +11,7 @@ from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import WattWatchConfigEntry
-from .const import CONF_KIND, DEFAULT_KIND, STATUSES
+from .const import ADVANCED_BY_KIND, CONF_KIND, DEFAULT_KIND, STATUSES
 from .entity import WattWatchEntity
 from .messages import format_message
 
@@ -71,7 +71,11 @@ class StatusSensor(WattWatchEntity, SensorEntity):
             "current_cycle_minutes": coordinator.current_cycle_minutes,
             "people_home": a.people_home if a else None,
             "limits": {
-                **(a.limits if a else {}),
+                **{
+                    k: v
+                    for k, v in (a.limits if a else {}).items()
+                    if k in ADVANCED_BY_KIND.get(coordinator.options.get(CONF_KIND, DEFAULT_KIND), [])
+                },
                 **(
                     {"cycle_limit_minutes": coordinator.cycle_profile.limit_minutes}
                     if coordinator.cycle_profile and coordinator.cycle_profile.limit_minutes
