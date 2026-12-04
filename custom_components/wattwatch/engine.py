@@ -357,10 +357,11 @@ class Engine:
 
     @staticmethod
     def _peak_level(days: Days, target: date, excluded: set[date], window: int = 14) -> float:
-        """90th percentile of any two consecutive hours over the last days.
+        """Highest two consecutive hours over the last days.
 
-        An unusual hour must also be above what this home normally reaches at
-        its busiest times, so ordinary usage at an odd time is not reported.
+        An unusual hour must also beat anything this home reached recently, so
+        ordinary usage at an odd time (e.g. a tenant with no fixed routine
+        switching the heater on) is not reported.
         """
         sums: list[float] = []
         for i in range(1, window + 1):
@@ -373,8 +374,7 @@ class Engine:
                     sums.append(slots[h] + slots[h - 1])
         if len(sums) < 48:
             return 0.0
-        sums.sort()
-        return sums[int(len(sums) * 0.9)]
+        return max(sums)
 
     @staticmethod
     def _recent_routine(
@@ -613,7 +613,7 @@ class Engine:
                 and prev_h["triggered"]
                 and not already_daily
                 and now_h["actual"] + prev_h["actual"]
-                >= self._peak_level(view, today, excluded) * (1 + t.rel / 2)
+                > self._peak_level(view, today, excluded)
                 and not self._recent_routine(
                     view,
                     today,
