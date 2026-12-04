@@ -1,5 +1,5 @@
 /* WattWatch sidebar page: every monitor, what it learned, and the alerts it sent. */
-const WWP_VERSION = "0.5.0";
+const WWP_VERSION = "0.5.1";
 
 const TXT = {
   en: {
@@ -357,6 +357,7 @@ class WattWatchPanel extends HTMLElement {
     this._busy = {};
     this._sig = null;
     this._detailAt = {};
+    this._detailErr = {};
     this._error = null;
     this._view = "list";
   }
@@ -428,10 +429,12 @@ class WattWatchPanel extends HTMLElement {
     this._detailAt[id] = Date.now();
     try {
       this._details[id] = await this._hass.callWS({ type: "wattwatch/detail", entry_id: id });
-      if (id === this._selected) this._render();
+      delete this._detailErr[id];
     } catch (err) {
       this._detailAt[id] = 0;
+      this._detailErr[id] = (err && err.message) || String(err);
     }
+    if (id === this._selected) this._render();
   }
 
   async _loadAlerts() {
@@ -646,6 +649,9 @@ class WattWatchPanel extends HTMLElement {
     if (m.snoozed_until && new Date(m.snoozed_until) > new Date()) {
       const until = new Date(m.snoozed_until).toLocaleString(this._hass.language || "en", { weekday: "short", hour: "2-digit", minute: "2-digit" });
       html += `<div class="snoozed"><ha-icon icon="mdi:bell-sleep-outline"></ha-icon>${esc(this._t("snoozed_until", { t: until }))}</div>`;
+    }
+    if (!d && this._detailErr[m.entry_id]) {
+      return html + `<p class="read" style="margin-top:24px">${esc(this._t("error", { e: this._detailErr[m.entry_id] }))}</p>`;
     }
     if (!d) return html + `<div class="skeleton"></div>`;
     if (m.kind === "cycles") {
