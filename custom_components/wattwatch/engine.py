@@ -89,6 +89,7 @@ class Finding:
     deviation_pct: float
     hour: int | None = None  # daily: last hour included (0-23)
     nights: int | None = None  # base_load: consecutive nights
+    context: dict = field(default_factory=dict)  # model details, for diagnostics
 
     def as_dict(self) -> dict:
         data = asdict(self)
@@ -267,6 +268,15 @@ def fit_expected(
     return Model(max(0.0, a + b * xt), res_sig, round(b, 4), True)
 
 
+def _ctx(check: dict) -> dict:
+    return {
+        "z": round(check["z"], 2),
+        "uses_temp": check["uses_temp"],
+        "slope": check["slope"],
+        "temperature": None if check["temperature"] is None else round(check["temperature"], 1),
+    }
+
+
 # ------------------------------------------------------------------ engine
 
 
@@ -436,6 +446,7 @@ class Engine:
                             unit="kWh",
                             deviation_pct=round((now_check["actual"] / now_check["expected"] - 1) * 100, 0),
                             hour=last_hour,
+                            context=_ctx(now_check),
                         )
                     )
         elif refs:
@@ -459,6 +470,7 @@ class Engine:
                         unit="kWh",
                         deviation_pct=round((full["actual"] / full["expected"] - 1) * 100, 0),
                         hour=23,
+                        context=_ctx(full),
                     )
                 )
 
@@ -503,6 +515,12 @@ class Engine:
                         unit="W",
                         deviation_pct=round((last_value / ref - 1) * 100, 0) if ref > 0 else 0.0,
                         nights=run,
+                        context={
+                            "uses_temp": last_model.uses_temp,
+                            "slope": last_model.slope,
+                            "temperature": self._night_temp(tview, last_night),
+                            "sigma": round(last_model.sigma, 1),
+                        },
                     )
                 )
 

@@ -26,6 +26,15 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: WattWat
         d.isoformat(): round(sum(v for v in slots if v is not None), 2)
         for d, slots in sorted(coordinator.days.items())
     }
+    series = {
+        d.isoformat(): [None if v is None else round(v, 3) for v in slots]
+        for d, slots in sorted(coordinator.days.items())
+    }
+    temps = (
+        {d.isoformat(): [None if v is None else round(v, 1) for v in slots] for d, slots in sorted(coordinator.temps.items())}
+        if coordinator.temps
+        else None
+    )
     return {
         "options": {**entry.data, **entry.options},
         "status": data.status if data else None,
@@ -34,4 +43,6 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: WattWat
         "analysis": analysis,
         "backtest_30_days": backtest,
         "daily_totals": daily_totals,
+        "hourly_kwh": series,
+        "hourly_temperature": temps,
     }
