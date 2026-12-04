@@ -432,3 +432,16 @@ def test_manual_limits_are_used_and_reported():
     res = strict.analyse(days, datetime(2026, 3, 10, 12, 12))
     assert res.limits["daily_extra_kwh"] == 10.0
     assert res.limits["home_extra_w"] == 5000
+
+
+def test_chart_data_shapes():
+    days = group_by_day(make_samples(date(2026, 1, 1), 80))
+    data = Engine().chart_data(days, datetime(2026, 3, 10, 15, 12))
+    assert len(data["today"]) == 24
+    assert data["last_hour"] == 14
+    assert data["today"][14]["actual"] is not None and data["today"][15]["actual"] is None
+    assert all(h["expected"] is not None for h in data["today"])
+    assert len(data["days"]) == 14 and all(d["expected"] for d in data["days"])
+    assert len(data["nights"]) == 15 and data["nights"][-1]["day"] == "2026-03-10"
+    exp = sum(h["expected"] for h in data["today"])
+    assert abs(exp - sum(PROFILE)) / sum(PROFILE) < 0.1

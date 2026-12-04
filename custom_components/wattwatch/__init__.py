@@ -11,12 +11,16 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from . import websocket_api
 from .const import DOMAIN
 from .coordinator import WattWatchCoordinator
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = "/wattwatch_static/wattwatch-card.js"
 CARD_VERSION = "0.3.1"
+PANEL_URL = "/wattwatch_static/wattwatch-panel.js"
+PANEL_VERSION = "0.5.0"
+PANEL_PATH = "wattwatch"
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
 
@@ -24,15 +28,39 @@ type WattWatchConfigEntry = ConfigEntry[WattWatchCoordinator]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the dashboard card and load it in the frontend."""
+    """Serve the dashboard card and the sidebar page."""
+    websocket_api.async_register(hass)
+    frontend_dir = Path(__file__).parent / "frontend"
     if hass.http is not None:
         await hass.http.async_register_static_paths(
-            [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "frontend" / "wattwatch-card.js"), False)]
+            [
+                StaticPathConfig(CARD_URL, str(frontend_dir / "wattwatch-card.js"), False),
+                StaticPathConfig(PANEL_URL, str(frontend_dir / "wattwatch-panel.js"), False),
+            ]
         )
     if "frontend" in hass.config.components:
-        from homeassistant.components.frontend import add_extra_js_url  # noqa: PLC0415
+        from homeassistant.components.frontend import (  # noqa: PLC0415
+            add_extra_js_url,
+            async_register_built_in_panel,
+        )
 
         add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
+        async_register_built_in_panel(
+            hass,
+            component_name="custom",
+            sidebar_title="WattWatch",
+            sidebar_icon="mdi:flash-alert-outline",
+            frontend_url_path=PANEL_PATH,
+            require_admin=False,
+            config={
+                "_panel_custom": {
+                    "name": "wattwatch-panel",
+                    "embed_iframe": False,
+                    "trust_external": False,
+                    "js_url": f"{PANEL_URL}?v={PANEL_VERSION}",
+                }
+            },
+        )
     return True
 
 

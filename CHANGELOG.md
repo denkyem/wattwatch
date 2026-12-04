@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 — 2026-12-04
+
+- **WattWatch page** in the sidebar: verdict, monitor list and, per monitor, today by hour, the last 14 days, nights and recent cycles against normal, plus what it learned (history, temperature and people effects, limits, feedback, sources). Alerts can be marked normal or snoozed from the page.
+- **Alerts tab** with the history of alerts sent (kept per monitor, last 200; monitors created before 0.5 start with their last alert).
+- WebSocket commands `wattwatch/monitors`, `wattwatch/detail`, `wattwatch/alerts`, `wattwatch/action`.
+
 ## 0.4.1 — 2026-12-04
 
 - **Advanced options step**: set limits by hand per monitor (W, kWh, hours, minutes); empty fields follow the sensitivity.

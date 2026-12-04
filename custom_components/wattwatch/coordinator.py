@@ -204,6 +204,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self.temps: Temps | None = None
         self.occupancy: Temps | None = None
         self.cycle_profile: CycleProfile | None = None
+        self.recent_cycles: list[dict[str, Any]] = []
         self._run_start: datetime | None = None  # live cycle tracking (cycles monitors)
         self._last_above: datetime | None = None
         self._live_findings: list[Finding] = []
@@ -291,6 +292,9 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
                 minutes = max(minutes, float(self._live_findings[0].value))
             fb["cycle_accept_minutes"] = max(float(fb.get("cycle_accept_minutes") or 0), minutes)
         # DETECTOR_STOPPED: nothing to learn, the stop was intended
+        for item in self._state.get("history", []):
+            if item.get("key") == key:
+                item["normal"] = True
         acknowledged: list[str] = self._state.setdefault("acknowledged", [])
         if key not in acknowledged:
             acknowledged.append(key)
@@ -316,6 +320,22 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self._state = await self._store.async_load() or {}
         self._state.setdefault("alerted", {})
         self._state.setdefault("paused_days", [])
+        last = self._state.get("last_alert")
+        if "history" not in self._state and isinstance(last, dict) and last.get("key"):
+            # monitors created before 0.5 only kept the last alert
+            self._state["history"] = [
+                {
+                    "at": last.get("at"),
+                    "key": last.get("key"),
+                    "detector": last.get("detector"),
+                    "message": last.get("message"),
+                    "value": last.get("value"),
+                    "expected": last.get("expected"),
+                    "unit": last.get("unit"),
+                    "critical": last.get("critical", False),
+                    "normal": last.get("key") in self._state.get("acknowledged", []),
+                }
+            ]
         self._unsubs.append(
             async_track_time_change(self.hass, self._scheduled_refresh, minute=EVAL_MINUTE, second=0)
         )
@@ -469,6 +489,15 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         if manual:
             profile.limit_minutes = manual
         self.cycle_profile = profile
+        self.recent_cycles = [
+            {
+                "start": c.start.isoformat(),
+                "minutes": round(c.minutes, 0),
+                "kwh": round(c.energy_kwh, 3),
+                "ongoing": c.ongoing,
+            }
+            for c in cycles[-30:]
+        ]
         if cycles and cycles[-1].ongoing and self._run_start is None:
             self._run_start = cycles[-1].start
             self._last_above = max(self._last_above or cycles[-1].end, cycles[-1].end)
@@ -687,6 +716,21 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         message = format_message(self.monitor_name, finding, language)
         snoozed = self._snoozed_until() is not None
         self._state["last_alert"] = {"at": dt_util.utcnow().isoformat(), "message": message, **finding.as_dict()}
+        history: list[dict] = self._state.setdefault("history", [])
+        history.append(
+            {
+                "at": dt_util.utcnow().isoformat(),
+                "key": finding.key,
+                "detector": finding.detector,
+                "message": message,
+                "value": finding.value,
+                "expected": finding.expected,
+                "unit": finding.unit,
+                "critical": finding.critical,
+                "normal": False,
+            }
+        )
+        self._state["history"] = history[-200:]
         self.hass.bus.async_fire(
             EVENT_ANOMALY,
             {
@@ -743,6 +787,87 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
                 await self.hass.services.async_call("notify", service, data, blocking=True)
             except Exception as err:  # noqa: BLE001 - one bad target must not stop the others
                 _LOGGER.warning("%s: notify.%s failed: %s", self.monitor_name, service, err)
+
+    # -------------------------------------------------------------- panel
+
+    @property
+    def history(self) -> list[dict[str, Any]]:
+        return list(self._state.get("history", []))
+
+    def summary(self) -> dict[str, Any]:
+        """Compact state of the monitor for the panel's list."""
+        data = self.data
+        a = data.analysis if data else None
+        language = self.hass.config.language or "en"
+        return {
+            "entry_id": self.entry.entry_id,
+            "name": self.monitor_name,
+            "kind": self.options.get(CONF_KIND, DEFAULT_KIND),
+            "status": data.status if data else STATUS_NO_DATA,
+            "confidence": round(a.confidence * 100) if a else None,
+            "actual_so_far": a.actual_so_far if a else None,
+            "expected_so_far": a.expected_so_far if a else None,
+            "expected_today": a.expected_today if a else None,
+            "deviation_pct": a.deviation_so_far_pct if a else None,
+            "until_hour": a.hour + 1 if a and a.hour is not None else None,
+            "base_load_w": a.base_load_w if a else None,
+            "base_load_normal_w": a.base_load_normal_w if a else None,
+            "people_home": a.people_home if a else None,
+            "current_cycle_minutes": self.current_cycle_minutes,
+            "cycle_typical_minutes": self.cycle_profile.typical_minutes if self.cycle_profile else None,
+            "cycle_limit_minutes": self.cycle_profile.limit_minutes if self.cycle_profile else None,
+            "snoozed_until": data.snoozed_until.isoformat() if data and data.snoozed_until else None,
+            "alerts": [
+                {"key": f.key, "detector": f.detector, "message": format_message(self.monitor_name, f, language)}
+                for f in (data.active if data else [])
+            ],
+        }
+
+    async def async_detail(self) -> dict[str, Any]:
+        """Everything the panel shows for one monitor."""
+        now = dt_util.now()
+        charts = await self.hass.async_add_executor_job(
+            self.engine().chart_data, self.days, now, self._excluded_days(), self.temps, self.occupancy
+        )
+        a = self.data.analysis if self.data else None
+        fb = self.feedback()
+        o = self.options
+        names = {}
+        for stat_id in (self.data.sources if self.data else {}):
+            state = self.hass.states.get(stat_id)
+            names[stat_id] = state.name if state else stat_id
+        return {
+            **self.summary(),
+            "charts": charts,
+            "cycles": self.recent_cycles,
+            "sources": [
+                {"id": k, "name": names.get(k, k), "sign": v} for k, v in (self.data.sources if self.data else {}).items()
+            ],
+            "source_mode": o.get(CONF_SOURCE),
+            "people": [
+                {
+                    "id": pid,
+                    "name": (st.name if (st := self.hass.states.get(pid)) else pid),
+                    "home": bool(st and st.state in HOME_STATES),
+                }
+                for pid in (o.get(CONF_OCCUPANCY) or [])
+            ],
+            "temperature_entity": o.get(CONF_TEMPERATURE_ENTITY),
+            "temperature": a.temperature if a else None,
+            "uses_temperature": a.uses_temperature if a else False,
+            "kwh_per_degree": a.temperature_slope if a else None,
+            "uses_occupancy": a.uses_occupancy if a else False,
+            "sensitivity": o.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY),
+            "limits": a.limits if a else {},
+            "learned": {
+                "tolerance": {k: round(v, 2) for k, v in fb.tolerance.items() if v > 1.01},
+                "base_from": fb.base_from.isoformat() if fb.base_from else None,
+                "cycle_accept_minutes": fb.cycle_accept_minutes,
+            },
+            "reference_days": a.reference_days if a else 0,
+            "reference_nights": a.reference_nights if a else 0,
+            "history": self.history[-30:],
+        }
 
     # -------------------------------------------------------- diagnostics
 

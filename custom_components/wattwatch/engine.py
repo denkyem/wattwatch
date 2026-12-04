@@ -699,6 +699,109 @@ class Engine:
 
     # --- main ---------------------------------------------------------------
 
+    def _prepare(
+        self,
+        days: Days,
+        now: datetime,
+        excluded: set[date],
+        temps: Temps | None,
+        occupancy: Temps | None,
+    ) -> tuple[Days, Temps | None, int | None]:
+        """Hide the running hour (not final yet) and set up occupancy."""
+        today = now.date()
+
+        def masked(series: dict | None) -> dict | None:
+            if series is None or today not in series:
+                return series
+            out = dict(series)
+            slots = list(series[today])
+            for h in range(now.hour, 24):
+                slots[h] = None
+            out[today] = slots
+            return out
+
+        view = masked(days) or {}
+        if today not in view:
+            view[today] = [None] * 24
+        last_hour = max((h for h, v in enumerate(view[today]) if v is not None), default=None)
+        tview = masked(temps)
+        if occupancy:
+            self._occ = masked(occupancy)
+            self._occ_max = max(1.0, max((v for sl in occupancy.values() for v in sl if v is not None), default=1.0))
+        else:
+            self._occ = None
+        self._pool_src = (view, excluded) if self._occ else None
+        return view, tview, last_hour
+
+    def chart_data(
+        self,
+        days: Days,
+        now: datetime,
+        excluded: set[date] | None = None,
+        temps: Temps | None = None,
+        occupancy: Temps | None = None,
+        n_days: int = 14,
+    ) -> dict:
+        """What the panel draws: today by hour, recent days and recent nights against normal."""
+        excluded = excluded or set()
+        s = self.settings
+        today = now.date()
+        view, tview, last_hour = self._prepare(days, now, excluded, temps, occupancy)
+
+        # Today: expected per clock hour.
+        refs, _ = self._reference_days(view, today, excluded)
+        hours = []
+        for h in range(24):
+            expected = None
+            if refs:
+                use_refs, kernel = self._refs_and_kernel(refs, today, h, h)
+                ys, ws, xs = [], [], []
+                for i, d in enumerate(use_refs):
+                    v = view[d][h]
+                    if v is None:
+                        continue
+                    ys.append(v)
+                    ws.append(_weight((today - d).days, s) * (kernel[i] if kernel else 1.0))
+                    xs.append(_temp_feature(tview, d, h))
+                if len(ys) >= 3:
+                    expected = fit_expected(ys, ws, xs, _temp_feature(tview, today, h)).expected
+            actual = view[today][h]
+            hours.append(
+                {"hour": h, "actual": None if actual is None else round(actual, 3), "expected": None if expected is None else round(expected, 3)}
+            )
+
+        # Recent days: total against the normal for that day.
+        day_rows = []
+        for i in range(n_days, 0, -1):
+            d = today - timedelta(days=i)
+            if d not in view or not _complete(view[d]):
+                continue
+            drefs, _ = self._reference_days(view, d, excluded)
+            check = self._daily_check(view, d, 23, drefs, tview) if drefs else None
+            day_rows.append(
+                {
+                    "day": d.isoformat(),
+                    "actual": round(_cumulative(view[d], 23), 2),
+                    "expected": round(check["expected"], 2) if check else None,
+                    "excluded": d in excluded,
+                }
+            )
+
+        # Recent nights: base load against the normal for that night.
+        nights = []
+        for i in range(n_days, -1, -1):
+            d = today - timedelta(days=i)
+            if i == 0 and now.hour < s.night_end:
+                continue
+            value = _night_base_w(view.get(d, [None] * 24), s)
+            if value is None:
+                continue
+            nv, nw, nx = self._base_reference(view, d, excluded, tview, d)
+            normal = fit_expected(nv, nw, nx, self._night_temp(tview, d)).expected if nv else None
+            nights.append({"day": d.isoformat(), "base_w": round(value, 1), "normal_w": None if normal is None else round(normal, 1)})
+
+        return {"today": hours, "last_hour": last_hour, "days": day_rows, "nights": nights}
+
     def analyse(
         self,
         days: Days,
@@ -714,37 +817,11 @@ class Engine:
         result = Analysis(now=now)
         self.limits = {}
 
-        # Completed hours of today (data of the current hour is not final yet).
-        today_slots = list(days.get(today, [None] * 24))
-        for h in range(now.hour, 24):
-            today_slots[h] = None
-        view = dict(days)
-        view[today] = today_slots
-        last_hour = max((h for h, v in enumerate(today_slots) if v is not None), default=None)
-        if temps is not None and today in temps:
-            tview = dict(temps)
-            tslots = list(temps[today])
-            for h in range(now.hour, 24):
-                tslots[h] = None
-            tview[today] = tslots
-        else:
-            tview = temps
-        if occupancy:
-            oview = dict(occupancy)
-            if today in occupancy:
-                oslots = list(occupancy[today])
-                for h in range(now.hour, 24):
-                    oslots[h] = None
-                oview[today] = oslots
-            self._occ = oview
-            self._occ_max = max(1.0, max((v for sl in occupancy.values() for v in sl if v is not None), default=1.0))
-            if today in oview and last_hour is not None and oview[today][last_hour] is not None:
-                result.people_home = round(oview[today][last_hour], 1)
-        else:
-            self._occ = None
+        view, tview, last_hour = self._prepare(days, now, excluded, temps, occupancy)
+        if self._occ and today in self._occ and last_hour is not None and self._occ[today][last_hour] is not None:
+            result.people_home = round(self._occ[today][last_hour], 1)
 
         refs, same_type = self._reference_days(view, today, excluded)
-        self._pool_src = (view, excluded) if self._occ else None
         result.reference_days = len(refs)
         result.daily_confidence = self._daily_confidence(today, refs, same_type)
 

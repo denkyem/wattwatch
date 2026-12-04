@@ -118,6 +118,24 @@ For each monitor the card shows:
 - what the monitor learned from you;
 - the active alerts, with **It's normal** and **Snooze 24h** buttons.
 
+## WattWatch page
+
+The integration adds a **WattWatch** page to the sidebar (nothing to install). On top, the same verdict as the card. Two tabs:
+
+- **Monitors**: the list of monitors on the left, grouped by kind; on the right, the selected monitor:
+  - the active alerts, with **It's normal** and **Snooze 24h**;
+  - **Today**: consumption per hour against the learned normal (the part clearly above normal is highlighted);
+  - **Last 14 days** (total monitors): each day against its normal, days that alerted in red, paused days in grey;
+  - **Nights**: the base load of each night against normal;
+  - **Recent cycles** (appliances): the length of each cycle, with the typical length and the warning limit;
+  - **What it learned**: history used, confidence, sensitivity, the temperature and people effects, the limits in use, your feedback and the sensors it measures.
+  - **Evaluate now** and a shortcut to the monitor's settings.
+- **Alerts**: every alert sent, by day, and whether it was marked normal.
+
+`/wattwatch/<config entry id>` opens a monitor directly. On a phone the list and the monitor are separate screens.
+
+The page talks to Home Assistant through the WebSocket commands `wattwatch/monitors`, `wattwatch/detail`, `wattwatch/alerts` and `wattwatch/action`.
+
 ## Actions
 
 | Action | Target | |
@@ -149,5 +167,4 @@ data:
 
 ## Roadmap
 
-- v0.5: a panel page (like RoomMind) with all monitors, charts and settings.
 - v0.6: pause from a calendar (e.g. an all-day "Holidays" event).

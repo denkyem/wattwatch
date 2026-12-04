@@ -166,3 +166,45 @@ async def test_options_flow_advanced_limits(hass: HomeAssistant) -> None:
     assert "home_extra_w" not in result["data"]
     await hass.async_block_till_done()
     assert entry.runtime_data.overrides().away_extra_w == 800
+
+
+async def test_websocket_panel_commands(recorder_mock, hass: HomeAssistant, hass_ws_client) -> None:
+    await _import(hass, "sensor.house_energy", 50)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Casa",
+        data={"source": "entities", "name": "Casa", "energy_entities": ["sensor.house_energy"]},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "wattwatch/monitors"})
+    msg = await client.receive_json()
+    assert msg["success"]
+    monitors = msg["result"]["monitors"]
+    assert [m["name"] for m in monitors] == ["Casa"]
+    assert monitors[0]["kind"] == "total"
+
+    await client.send_json_auto_id({"type": "wattwatch/detail", "entry_id": entry.entry_id})
+    msg = await client.receive_json()
+    assert msg["success"]
+    detail = msg["result"]
+    assert len(detail["charts"]["today"]) == 24
+    assert len(detail["charts"]["days"]) == 14
+    assert detail["charts"]["nights"]
+    assert detail["sources"][0]["id"] == "sensor.house_energy"
+    assert detail["reference_days"] > 10
+
+    await client.send_json_auto_id({"type": "wattwatch/detail", "entry_id": "nope"})
+    msg = await client.receive_json()
+    assert not msg["success"]
+
+    await client.send_json_auto_id({"type": "wattwatch/action", "entry_id": entry.entry_id, "action": "snooze"})
+    msg = await client.receive_json()
+    assert msg["success"] and msg["result"]["snoozed_until"]
+
+    await client.send_json_auto_id({"type": "wattwatch/alerts"})
+    msg = await client.receive_json()
+    assert msg["success"] and msg["result"]["alerts"] == []
