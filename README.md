@@ -4,11 +4,23 @@ WattWatch learns how much energy your home (or any device) normally uses and tel
 
 It learns from the **long-term statistics Home Assistant already keeps**. If you have history, it is confident on day one. New sensors go through a learning period, and the *Confidence* sensor shows how far along it is.
 
-## What it detects (v0.1)
+## Kinds of monitor
+
+| Kind | For | Detectors |
+|---|---|---|
+| **Total** | a home, a flat | day above normal, unusual hour, base load |
+| **Always on** | fridge, freezer, rack | **stopped** (critical alert), day above normal, base load |
+| **Cycles** | water heater, washing machine, dishwasher, heaters | **running too long** (live), **cycle much longer than normal**, day above normal |
+
+## What it detects
 
 | Detector | Example |
 |---|---|
 | **Day above normal** | By 15h today the home has used 9 kWh, when 5 kWh is normal by that hour on a weekday. Checked every hour. The previous full day is checked again the next morning, to catch late evening anomalies. |
+| **Unusual hour** | 2 kWh between 3h and 5h, when 0.4 kWh is normal at that time. Two hours in a row are needed, and there is at most one consumption alert per day, shared with the day check. |
+| **Stopped** (always on) | The freezer has used nothing for 2 h, when it never stops for that long. Sent as a **critical** notification, which rings even on silent and also gets through a snooze. |
+| **Running too long** (cycles) | The water heater has been heating for 3 h, when a normal cycle takes 45 min and the longest normal ones about 1 h. Checked every minute from the power sensor, so the alert comes while it is still running. |
+| **Cycle much longer than normal** (cycles) | A finished cycle took at least 1.5× the longest normal cycles. |
 | **Base load going up** | At night (01h–06h) the home has drawn 260 W for 3 nights in a row, when 140 W is normal. Something new is always on, or an appliance is faulty. |
 
 ### Few, trustworthy alerts
@@ -81,7 +93,6 @@ data:
 
 ## Roadmap
 
-- v0.2: unusual hour (e.g. a peak at 4am), appliances by cycles (longer or bigger cycles, on for too long), duty cycle of always-on devices (fridge, freezer).
 - v0.3: an "it's normal" button that teaches the monitor, a dashboard card.
 - v0.4: number of people at home as a factor.
 - v0.5: a panel page (like RoomMind) with all monitors, charts and settings.

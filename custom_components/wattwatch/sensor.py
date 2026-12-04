@@ -48,6 +48,20 @@ class StatusSensor(WattWatchEntity, SensorEntity):
             "snoozed_until": data.snoozed_until.isoformat() if data.snoozed_until else None,
             "sources": data.sources,
             "hours_of_data": data.hours_of_data,
+            **self._cycles(),
+        }
+
+    def _cycles(self) -> dict[str, Any]:
+        profile = self.coordinator.cycle_profile
+        if profile is None:
+            return {}
+        return {
+            "cycles_learned": profile.count,
+            "cycle_typical_minutes": profile.typical_minutes,
+            "cycle_typical_kwh": profile.typical_kwh,
+            "cycle_longest_minutes": profile.longest_minutes,
+            "cycle_limit_minutes": profile.limit_minutes,
+            "cycle_threshold_w": profile.threshold_w,
         }
 
 

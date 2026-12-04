@@ -34,8 +34,10 @@
         "title": "Devices or sensors",
         "data": {
           "name": "Name",
+          "kind": "Type",
           "dashboard_devices": "Devices from the Energy dashboard",
           "energy_entities": "Other energy sensors",
+          "power_entity": "Power sensor (for 'Cycles')",
           "exclude_dashboard_devices": "Discount devices from the Energy dashboard",
           "exclude_entities": "Discount other energy sensors",
           "notify_services": "Send notifications to (optional)",
@@ -44,8 +46,10 @@
           "sensitivity": "Sensitivity"
         },
         "data_description": {
+          "kind": "Total: a home or a flat. Always on: fridge, freezer, rack (warns if it stops). Cycles: water heater, machines, heaters.",
           "dashboard_devices": "Consumption to watch. Several are added up.",
           "energy_entities": "Any energy sensor with long-term statistics.",
+          "power_entity": "Needed for 'Cycles': used to learn the cycles and to warn as soon as an appliance runs for too long.",
           "exclude_dashboard_devices": "Known loads that are subtracted before the analysis, e.g. an EV charger, so charging at night is not reported.",
           "exclude_entities": "Same as above, for sensors that are not in the Energy dashboard.",
           "notify_services": "Events (wattwatch_anomaly) are always fired; notifications are optional. Phones get a 'Snooze 24h' button.",
@@ -58,7 +62,8 @@
     "error": {
       "no_source": "Choose at least one consumption to watch.",
       "source_and_exclude": "The same sensor cannot be watched and discounted.",
-      "no_name": "Give the monitor a name."
+      "no_name": "Give the monitor a name.",
+      "cycles_need_power": "'Cycles' needs a power sensor."
     },
     "abort": {
       "already_configured": "This consumption is already being watched.",
@@ -71,8 +76,10 @@
         "title": "WattWatch",
         "data": {
           "name": "Name",
+          "kind": "Type",
           "dashboard_devices": "Devices from the Energy dashboard",
           "energy_entities": "Other energy sensors",
+          "power_entity": "Power sensor (for 'Cycles')",
           "exclude_dashboard_devices": "Discount devices from the Energy dashboard",
           "exclude_entities": "Discount other energy sensors",
           "notify_services": "Send notifications to (optional)",
@@ -81,8 +88,10 @@
           "sensitivity": "Sensitivity"
         },
         "data_description": {
+          "kind": "Total: a home or a flat. Always on: fridge, freezer, rack (warns if it stops). Cycles: water heater, machines, heaters.",
           "dashboard_devices": "Consumption to watch. Several are added up.",
           "energy_entities": "Any energy sensor with long-term statistics.",
+          "power_entity": "Needed for 'Cycles': used to learn the cycles and to warn as soon as an appliance runs for too long.",
           "exclude_dashboard_devices": "Known loads that are subtracted before the analysis, e.g. an EV charger, so charging at night is not reported.",
           "exclude_entities": "Same as above, for sensors that are not in the Energy dashboard.",
           "notify_services": "Events (wattwatch_anomaly) are always fired; notifications are optional. Phones get a 'Snooze 24h' button.",
@@ -95,7 +104,8 @@
     "error": {
       "no_source": "Choose at least one consumption to watch.",
       "source_and_exclude": "The same sensor cannot be watched and discounted.",
-      "no_name": "Give the monitor a name."
+      "no_name": "Give the monitor a name.",
+      "cycles_need_power": "'Cycles' needs a power sensor."
     }
   },
   "selector": {
@@ -104,6 +114,13 @@
         "low": "Low (few, trustworthy alerts)",
         "normal": "Normal",
         "high": "High (more alerts)"
+      }
+    },
+    "kind": {
+      "options": {
+        "total": "Total (home, flat)",
+        "always_on": "Always on (fridge, freezer, rack)",
+        "cycles": "Cycles (water heater, machines, heaters)"
       }
     }
   },

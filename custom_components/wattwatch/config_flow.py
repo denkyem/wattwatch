@@ -12,15 +12,19 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_ENERGY_ENTITIES,
+    CONF_KIND,
     CONF_EXCLUDE_ENTITIES,
     CONF_NAME,
     CONF_NOTIFY,
     CONF_PAUSE_ENTITY,
+    CONF_POWER_ENTITY,
     CONF_SENSITIVITY,
     CONF_SOURCE,
     CONF_TEMPERATURE_ENTITY,
+    DEFAULT_KIND,
     DEFAULT_SENSITIVITY,
     DOMAIN,
+    KIND_OPTIONS,
     SENSITIVITY_OPTIONS,
     SOURCE_ENERGY_HOME,
     SOURCE_ENTITIES,
@@ -73,9 +77,14 @@ def _schema(hass: HomeAssistant, source: str, dashboard: dict[str, str], current
         vol.Required(CONF_NAME, default=current.get(CONF_NAME, "")): selector.TextSelector(),
     }
     if source == SOURCE_ENTITIES:
+        fields[vol.Required(CONF_KIND, default=current.get(CONF_KIND, DEFAULT_KIND))] = selector.SelectSelector(
+            selector.SelectSelectorConfig(options=KIND_OPTIONS, translation_key="kind", mode=selector.SelectSelectorMode.LIST)
+        )
         if dash_options:
             fields[vol.Optional(F_DASH_SOURCES, default=src_dash)] = dash_select
         fields[vol.Optional(CONF_ENERGY_ENTITIES, default=src_other)] = energy_entity
+        power_key = vol.Optional(CONF_POWER_ENTITY, description={"suggested_value": current.get(CONF_POWER_ENTITY)})
+        fields[power_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class="power"))
     if dash_options:
         fields[vol.Optional(F_DASH_EXCLUDE, default=exc_dash)] = dash_select
     fields[vol.Optional(CONF_EXCLUDE_ENTITIES, default=exc_other)] = energy_entity
@@ -122,6 +131,11 @@ def _clean(source: str, user_input: dict[str, Any]) -> tuple[dict[str, Any], str
     if user_input.get(CONF_PAUSE_ENTITY):
         data[CONF_PAUSE_ENTITY] = user_input[CONF_PAUSE_ENTITY]
     if source == SOURCE_ENTITIES:
+        data[CONF_KIND] = user_input.get(CONF_KIND, DEFAULT_KIND)
+        if user_input.get(CONF_POWER_ENTITY):
+            data[CONF_POWER_ENTITY] = user_input[CONF_POWER_ENTITY]
+        elif data[CONF_KIND] == "cycles":
+            return data, "cycles_need_power"
         data[CONF_ENERGY_ENTITIES] = sorted(
             set(user_input.get(F_DASH_SOURCES) or []) | set(user_input.get(CONF_ENERGY_ENTITIES) or [])
         )

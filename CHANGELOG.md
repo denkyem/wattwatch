@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-12-04
+
+- Monitor kinds: **Total**, **Always on** and **Cycles**.
+- Unusual hour: a clock hour well above normal for that time of day, two hours in a row. One consumption alert per day.
+- Always on: **stopped** when there has been no consumption for longer than ever seen; sent as a critical notification that also bypasses snooze.
+- Cycles: learns cycles from the 5-minute statistics of a power sensor. Warns **live** when an appliance runs too long, and when a finished cycle is much longer than normal.
+- Status attributes with the learned cycle profile.
+
 ## 0.1.0 — 2026-12-04
 
 First release.

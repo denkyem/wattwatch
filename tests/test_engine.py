@@ -64,7 +64,7 @@ def test_daily_anomaly_detected_once():
     overrides = {(bad, h): (lambda v: v + 2.0) for h in range(8, 15)}
     days = group_by_day(make_samples(start, 80, overrides=overrides))
     found = backtest(Engine(), days, datetime(2026, 3, 9), datetime(2026, 3, 12, 23))
-    daily = [f for f in found if f.detector == "daily"]
+    daily = [f for f in found if f.detector in ("daily", "hour")]
     assert len(daily) == 1
     assert daily[0].day == bad
     assert daily[0].deviation_pct > 50
@@ -181,4 +181,119 @@ def test_anomaly_still_found_with_temperature():
     for h in range(8, 15):
         days[bad][h] += 2.0
     found = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 11, 23), temps=temps)
-    assert [f.day for f in found if f.detector == "daily"] == [bad]
+    assert [f.day for f in found if f.detector in ("daily", "hour")] == [bad]
+
+
+def test_hour_peak_at_night_detected():
+    start = date(2026, 1, 1)
+    bad = date(2026, 3, 10)
+    overrides = {(bad, 3): (lambda v: v + 2.0), (bad, 4): (lambda v: v + 2.0)}
+    days = group_by_day(make_samples(start, 80, overrides=overrides))
+    found = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 10, 23))
+    assert [(f.detector, f.hour) for f in found] == [("hour", 4)]
+
+
+def test_single_hour_spike_is_ignored():
+    start = date(2026, 1, 1)
+    bad = date(2026, 3, 10)
+    overrides = {(bad, 3): (lambda v: v + 2.0)}
+    days = group_by_day(make_samples(start, 80, overrides=overrides))
+    found = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 10, 23))
+    assert [f for f in found if f.detector == "hour"] == []
+
+
+def _fridge(start: date, days: int, stop_at: datetime | None = None, seed: int = 9):
+    rnd = random.Random(seed)
+    out = []
+    for i in range(days):
+        d = start + timedelta(days=i)
+        for h in range(24):
+            when = datetime(d.year, d.month, d.day, h)
+            kwh = 0.035 * (1 + rnd.uniform(-0.3, 0.3))
+            if stop_at and when >= stop_at:
+                kwh = 0.0
+            out.append((when, kwh))
+    return group_by_day(out)
+
+
+def test_freezer_stopped_is_critical_and_fast():
+    stop = datetime(2026, 3, 10, 13)
+    days = _fridge(date(2026, 1, 1), 80, stop)
+    eng = Engine(kind="always_on")
+    assert eng.analyse(days, datetime(2026, 3, 10, 14, 12)).findings == []  # 1 hour: wait
+    res = eng.analyse(days, datetime(2026, 3, 10, 15, 12))  # 2 hours at zero
+    assert [(f.detector, f.critical, f.hours) for f in res.findings] == [("stopped", True, 2)]
+
+
+def test_freezer_running_normally_gives_nothing():
+    days = _fridge(date(2026, 1, 1), 80)
+    found = backtest(Engine(kind="always_on"), days, datetime(2026, 3, 1), datetime(2026, 3, 20))
+    assert found == []
+
+
+def test_stopped_detector_not_used_for_total():
+    stop = datetime(2026, 3, 10, 13)
+    days = _fridge(date(2026, 1, 1), 80, stop)
+    res = Engine(kind="total").analyse(days, datetime(2026, 3, 10, 16, 12))
+    assert all(f.detector != "stopped" for f in res.findings)
+
+
+find_cycles = engine_mod.find_cycles
+learn_cycles = engine_mod.learn_cycles
+check_cycles = engine_mod.check_cycles
+power_threshold = engine_mod.power_threshold
+
+
+def _water_heater(days: int, long_at: datetime | None = None, stuck_from: datetime | None = None, until=None):
+    """Heats twice a day ~45 min at 1500 W; 5-minute samples."""
+    rnd = random.Random(4)
+    start = datetime(2026, 1, 1)
+    out = []
+    t = start
+    end = until or start + timedelta(days=days)
+    while t < end:
+        minute_of_day = t.hour * 60 + t.minute
+        on = False
+        for begin in (6 * 60, 19 * 60):
+            length = 45 + (t.day % 3) * 5
+            if long_at and t.date() == long_at.date() and begin == long_at.hour * 60:
+                length = 150
+            if begin <= minute_of_day < begin + length:
+                on = True
+        if stuck_from and t >= stuck_from:
+            on = True
+        out.append((t, 1500 * (1 + rnd.uniform(-0.02, 0.02)) if on else 1.0))
+        t += timedelta(minutes=5)
+    return out
+
+
+def test_cycles_found_and_learned():
+    samples = _water_heater(20)
+    thr = power_threshold(samples)
+    cycles = find_cycles(samples, thr)
+    assert 38 <= len(cycles) <= 41
+    profile = learn_cycles(cycles, thr, samples[-1][0])
+    assert 44 <= profile.typical_minutes <= 56
+    assert profile.confidence == 1.0
+
+
+def test_long_cycle_detected():
+    samples = _water_heater(20, long_at=datetime(2026, 1, 19, 19))
+    thr = power_threshold(samples)
+    cycles = find_cycles(samples, thr)
+    profile = learn_cycles([c for c in cycles if c.start.date() < datetime(2026, 1, 19).date()], thr, samples[-1][0])
+    found = check_cycles(cycles, profile, datetime(2026, 1, 19, 23), engine_mod.SENSITIVITIES["low"])
+    assert [f.detector for f in found] == ["cycle_long"]
+
+
+def test_running_too_long_detected_while_running():
+    stuck = datetime(2026, 1, 20, 6)
+    samples = _water_heater(25, stuck_from=stuck, until=datetime(2026, 1, 20, 9))
+    thr = power_threshold(samples)
+    cycles = find_cycles(samples, thr)
+    assert cycles[-1].ongoing
+    profile = learn_cycles(cycles, thr, samples[-1][0])
+    found = check_cycles(cycles, profile, datetime(2026, 1, 20, 9), engine_mod.SENSITIVITIES["low"])
+    assert [f.detector for f in found] == ["running_long"]
+    early = check_cycles(cycles, profile, datetime(2026, 1, 20, 6, 50), engine_mod.SENSITIVITIES["low"])
+    assert early == []

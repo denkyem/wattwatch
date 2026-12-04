@@ -34,6 +34,18 @@ from typing import Iterable
 DETECTOR_DAILY = "daily"
 DETECTOR_DAILY_FINAL = "daily_final"
 DETECTOR_BASE_LOAD = "base_load"
+DETECTOR_HOUR = "hour"
+DETECTOR_STOPPED = "stopped"
+
+KIND_TOTAL = "total"  # a home or a flat: everything
+KIND_ALWAYS_ON = "always_on"  # fridge, freezer, rack: should never stop
+KIND_CYCLES = "cycles"  # water heater, machines, heaters: run in cycles
+
+DETECTORS_BY_KIND: dict[str, set[str]] = {
+    KIND_TOTAL: {DETECTOR_DAILY, DETECTOR_BASE_LOAD, DETECTOR_HOUR},
+    KIND_ALWAYS_ON: {DETECTOR_DAILY, DETECTOR_BASE_LOAD, DETECTOR_STOPPED},
+    KIND_CYCLES: {DETECTOR_DAILY},
+}
 
 SENSITIVITY_LOW = "low"
 SENSITIVITY_NORMAL = "normal"
@@ -87,8 +99,10 @@ class Finding:
     expected: float
     unit: str
     deviation_pct: float
-    hour: int | None = None  # daily: last hour included (0-23)
+    hour: int | None = None  # daily/hour: last hour included (0-23)
     nights: int | None = None  # base_load: consecutive nights
+    hours: int | None = None  # hour/stopped: consecutive hours
+    critical: bool = False  # deserves a critical notification (e.g. freezer stopped)
     context: dict = field(default_factory=dict)  # model details, for diagnostics
 
     def as_dict(self) -> dict:
@@ -305,9 +319,78 @@ def _ctx(check: dict) -> dict:
 class Engine:
     """Stateless evaluator. Everything is recomputed from the series."""
 
-    def __init__(self, settings: Settings | None = None, sensitivity: str = SENSITIVITY_LOW) -> None:
+    def __init__(
+        self, settings: Settings | None = None, sensitivity: str = SENSITIVITY_LOW, kind: str = KIND_TOTAL
+    ) -> None:
         self.settings = settings or Settings()
         self.thresholds = SENSITIVITIES.get(sensitivity, SENSITIVITIES[SENSITIVITY_LOW])
+        self.kind = kind if kind in DETECTORS_BY_KIND else KIND_TOTAL
+        self.detectors = DETECTORS_BY_KIND[self.kind]
+
+    # --- hour of day --------------------------------------------------------
+
+    def _hour_check(
+        self, days: Days, target: date, hour: int, refs: list[date], expected_day: float, temps: Temps | None
+    ) -> dict | None:
+        """One clock hour against the same hour on the reference days."""
+        if target not in days or days[target][hour] is None:
+            return None
+        s, t = self.settings, self.thresholds
+        ys, ws, xs = [], [], []
+        for d in refs:
+            v = days[d][hour]
+            if v is None:
+                continue
+            ys.append(v)
+            ws.append(_weight((target - d).days, s))
+            xs.append(_temp_feature(temps, d, hour))
+        if len(ys) < 5:
+            return None
+        model = fit_expected(ys, ws, xs, _temp_feature(temps, target, hour))
+        actual = days[target][hour]
+        expected = model.expected
+        sigma = max(model.sigma, 0.05 * expected, 0.01)
+        margin = max(0.4 * t.abs_kwh, 1.5 * expected_day / 24)
+        excess = actual - expected
+        triggered = excess >= margin and actual >= max(expected, 0.01) * (1 + 2 * t.rel) and excess / sigma >= t.z
+        return {"actual": actual, "expected": expected, "z": excess / sigma, "triggered": triggered}
+
+    # --- always on: stopped -------------------------------------------------
+
+    @staticmethod
+    def _hours_back(days: Days, last_day: date, last_hour: int, count: int) -> list[float | None]:
+        """Hourly values ending at (last_day, last_hour), newest first."""
+        out: list[float | None] = []
+        d, h = last_day, last_hour
+        for _ in range(count):
+            slots = days.get(d)
+            out.append(slots[h] if slots else None)
+            h -= 1
+            if h < 0:
+                d, h = d - timedelta(days=1), 23
+        return out
+
+    def _stopped_check(self, days: Days, today: date, last_hour: int, refs: list[date]) -> dict | None:
+        """Consecutive (near) zero hours, longer than ever seen on normal days."""
+        normal = [v for d in refs for v in days[d] if v is not None]
+        if len(normal) < 24 * 5:
+            return None
+        normal.sort()
+        typical = normal[len(normal) // 2]
+        zero = max(0.003, 0.1 * typical)
+        longest = 0
+        for d in refs:
+            run = 0
+            for v in days[d]:
+                run = run + 1 if v is not None and v <= zero else 0
+                longest = max(longest, run)
+        run = 0
+        for v in self._hours_back(days, today, last_hour, 48):
+            if v is None or v > zero:
+                break
+            run += 1
+        needed = max(2, longest + 1)
+        return {"run": run, "needed": needed, "typical": typical, "triggered": run >= needed}
 
     # --- reference sets ---------------------------------------------------
 
@@ -452,7 +535,8 @@ class Engine:
                 if now_check["expected"] > 0:
                     result.deviation_so_far_pct = round((now_check["actual"] / now_check["expected"] - 1) * 100, 1)
                 if (
-                    now_check["triggered"]
+                    DETECTOR_DAILY in self.detectors
+                    and now_check["triggered"]
                     and prev_check
                     and prev_check["triggered"]
                     and result.daily_confidence >= s.min_confidence
@@ -475,9 +559,70 @@ class Engine:
             weights = [_weight((today - d).days, s) for d in refs]
             result.expected_today = round(weighted_median([_cumulative(view[d], 23) for d in refs], weights), 3)
 
+        # Hour of day: a clock hour well above normal for that hour, two hours in a row.
+        if DETECTOR_HOUR in self.detectors and last_hour is not None and last_hour > 0 and refs:
+            day_total = result.expected_today or 0.0
+            now_h = self._hour_check(view, today, last_hour, refs, day_total, tview)
+            prev_h = self._hour_check(view, today, last_hour - 1, refs, day_total, tview)
+            already_daily = any(f.detector == DETECTOR_DAILY for f in result.findings)
+            if (
+                now_h
+                and prev_h
+                and now_h["triggered"]
+                and prev_h["triggered"]
+                and not already_daily
+                and result.daily_confidence >= s.min_confidence
+                and today not in excluded
+            ):
+                result.findings.append(
+                    Finding(
+                        key=f"{DETECTOR_DAILY}:{today.isoformat()}",  # one consumption alert per day
+                        detector=DETECTOR_HOUR,
+                        day=today,
+                        value=round(now_h["actual"] + prev_h["actual"], 2),
+                        expected=round(now_h["expected"] + prev_h["expected"], 2),
+                        unit="kWh",
+                        deviation_pct=round(
+                            ((now_h["actual"] + prev_h["actual"]) / max(now_h["expected"] + prev_h["expected"], 0.01) - 1)
+                            * 100,
+                            0,
+                        ),
+                        hour=last_hour,
+                        hours=2,
+                        context={"z": round(now_h["z"], 2)},
+                    )
+                )
+
+        # Always on: stopped (no consumption for longer than ever seen).
+        if DETECTOR_STOPPED in self.detectors and last_hour is not None and refs and today not in excluded:
+            stop = self._stopped_check(view, today, last_hour, refs)
+            if stop and stop["triggered"] and result.daily_confidence >= s.min_confidence:
+                start_dt = datetime(today.year, today.month, today.day, last_hour) - timedelta(hours=stop["run"] - 1)
+                result.findings.append(
+                    Finding(
+                        key=f"{DETECTOR_STOPPED}:{start_dt.strftime('%Y-%m-%dT%H')}",
+                        detector=DETECTOR_STOPPED,
+                        day=today,
+                        value=0.0,
+                        expected=round(stop["typical"] * 1000, 0),
+                        unit="W",
+                        deviation_pct=-100.0,
+                        hour=last_hour,
+                        hours=stop["run"],
+                        critical=True,
+                        context={"needed_hours": stop["needed"]},
+                    )
+                )
+
         # Daily final: the full previous day (only reported in the morning).
         yesterday = today - timedelta(days=1)
-        if now.hour < 12 and yesterday in view and _complete(view[yesterday]) and yesterday not in excluded:
+        if (
+            DETECTOR_DAILY in self.detectors
+            and now.hour < 12
+            and yesterday in view
+            and _complete(view[yesterday])
+            and yesterday not in excluded
+        ):
             yrefs, ysame = self._reference_days(view, yesterday, excluded)
             yconf = self._daily_confidence(yesterday, yrefs, ysame)
             full = self._daily_check(view, yesterday, 23, yrefs, tview)
@@ -524,7 +669,13 @@ class Engine:
                 if i == 0:
                     last_model = model
                 run += 1
-            if run >= t.base_nights and result.base_confidence >= s.min_confidence and last_model and last_value is not None:
+            if (
+                DETECTOR_BASE_LOAD in self.detectors
+                and run >= t.base_nights
+                and result.base_confidence >= s.min_confidence
+                and last_model
+                and last_value is not None
+            ):
                 first = last_night - timedelta(days=run - 1)
                 ref = last_model.expected
                 result.findings.append(
@@ -567,3 +718,143 @@ def backtest(
             seen.setdefault(finding.key, finding)
         now += timedelta(hours=1)
     return list(seen.values())
+
+
+# ------------------------------------------------------------------- cycles
+
+DETECTOR_CYCLE_LONG = "cycle_long"
+DETECTOR_RUNNING_LONG = "running_long"
+
+
+@dataclass
+class Cycle:
+    """One run of an appliance, from 5-minute mean power."""
+
+    start: datetime
+    end: datetime  # end of the last sample above the threshold
+    energy_kwh: float
+    peak_w: float
+    ongoing: bool = False
+
+    @property
+    def minutes(self) -> float:
+        return (self.end - self.start).total_seconds() / 60
+
+
+@dataclass
+class CycleProfile:
+    """What a normal cycle of this appliance looks like."""
+
+    threshold_w: float
+    count: int
+    typical_minutes: float | None = None
+    typical_kwh: float | None = None
+    longest_minutes: float | None = None  # robust upper end of normal (p95)
+    limit_minutes: float | None = None  # "running too long" beyond this
+    confidence: float = 0.0
+
+
+def power_threshold(samples: list[tuple[datetime, float]]) -> float:
+    """On/off threshold: a tenth of the typical power when running, at least 5 W."""
+    on = sorted(v for _, v in samples if v is not None and v > 5)
+    if len(on) < 6:
+        return 5.0
+    p95 = on[int(len(on) * 0.95) - 1]
+    return max(5.0, 0.1 * p95)
+
+
+def find_cycles(
+    samples: list[tuple[datetime, float]], threshold_w: float, step_minutes: int = 5, merge_gap_minutes: int = 10
+) -> list[Cycle]:
+    """Group samples above the threshold into cycles; short dips are merged."""
+    cycles: list[Cycle] = []
+    cur: Cycle | None = None
+    last_above: datetime | None = None
+    step = timedelta(minutes=step_minutes)
+    for when, watts in samples:
+        if watts is None:
+            continue
+        if watts > threshold_w:
+            if cur is not None and last_above is not None and when - (last_above + step) <= timedelta(
+                minutes=merge_gap_minutes
+            ):
+                cur.end = when + step
+                cur.energy_kwh += watts * step_minutes / 60 / 1000
+                cur.peak_w = max(cur.peak_w, watts)
+            else:
+                if cur is not None:
+                    cycles.append(cur)
+                cur = Cycle(start=when, end=when + step, energy_kwh=watts * step_minutes / 60 / 1000, peak_w=watts)
+            last_above = when
+        elif cur is not None and cur.end > when:
+            # a dip inside the merged window still counts as energy
+            cur.energy_kwh += watts * step_minutes / 60 / 1000
+    if cur is not None:
+        if samples and last_above is not None and samples[-1][0] - last_above <= timedelta(minutes=merge_gap_minutes):
+            cur.ongoing = True
+        cycles.append(cur)
+    return cycles
+
+
+def learn_cycles(cycles: list[Cycle], threshold_w: float, now: datetime, settings: Settings | None = None) -> CycleProfile:
+    """Robust profile of finished cycles (recent ones weigh more)."""
+    s = settings or Settings()
+    done = [c for c in cycles if not c.ongoing and c.minutes >= 5]
+    profile = CycleProfile(threshold_w=round(threshold_w, 1), count=len(done))
+    if len(done) < 3:
+        return profile
+    ws = [_weight(max(0, (now - c.end).days), s) for c in done]
+    minutes = [c.minutes for c in done]
+    med_min, sig_min = robust_stats(minutes, ws)
+    profile.typical_minutes = round(med_min, 1)
+    profile.typical_kwh = round(weighted_median([c.energy_kwh for c in done], ws), 3)
+    ordered = sorted(minutes)
+    p95 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
+    profile.longest_minutes = round(p95, 1)
+    sig_min = max(sig_min, 0.1 * med_min, 5.0)
+    profile.limit_minutes = round(max(1.5 * p95, med_min + 6 * sig_min, med_min + 30), 1)
+    profile.confidence = round(min(1.0, len(done) / 15), 3)
+    return profile
+
+
+def check_cycles(
+    cycles: list[Cycle], profile: CycleProfile, now: datetime, thresholds: Thresholds, min_confidence: float = 0.75
+) -> list[Finding]:
+    """A recently finished cycle much longer than normal, or one running too long."""
+    findings: list[Finding] = []
+    if profile.confidence < min_confidence or not profile.typical_minutes or not profile.longest_minutes:
+        return findings
+    for c in cycles:
+        if c.ongoing:
+            minutes = (now - c.start).total_seconds() / 60
+            if profile.limit_minutes and minutes >= profile.limit_minutes:
+                findings.append(
+                    Finding(
+                        key=f"{DETECTOR_RUNNING_LONG}:{c.start.strftime('%Y-%m-%dT%H:%M')}",
+                        detector=DETECTOR_RUNNING_LONG,
+                        day=c.start.date(),
+                        value=round(minutes, 0),
+                        expected=round(profile.typical_minutes, 0),
+                        unit="min",
+                        deviation_pct=round((minutes / profile.typical_minutes - 1) * 100, 0),
+                        context={"limit_minutes": profile.limit_minutes, "start": c.start.isoformat()},
+                    )
+                )
+            continue
+        if now - c.end > timedelta(hours=24):
+            continue
+        long_enough = c.minutes >= 1.5 * profile.longest_minutes and c.minutes - profile.typical_minutes >= 15
+        if long_enough and c.minutes >= profile.typical_minutes * (1 + thresholds.rel):
+            findings.append(
+                Finding(
+                    key=f"{DETECTOR_CYCLE_LONG}:{c.start.strftime('%Y-%m-%dT%H:%M')}",
+                    detector=DETECTOR_CYCLE_LONG,
+                    day=c.start.date(),
+                    value=round(c.minutes, 0),
+                    expected=round(profile.typical_minutes, 0),
+                    unit="min",
+                    deviation_pct=round((c.minutes / profile.typical_minutes - 1) * 100, 0),
+                    context={"energy_kwh": round(c.energy_kwh, 3), "typical_kwh": profile.typical_kwh},
+                )
+            )
+    return findings

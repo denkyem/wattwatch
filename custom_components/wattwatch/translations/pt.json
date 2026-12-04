@@ -34,8 +34,10 @@
         "title": "Aparelhos ou sensores",
         "data": {
           "name": "Nome",
+          "kind": "Tipo",
           "dashboard_devices": "Aparelhos do painel de Energia",
           "energy_entities": "Outros sensores de energia",
+          "power_entity": "Sensor de potência (para 'Por ciclos')",
           "exclude_dashboard_devices": "Descontar aparelhos do painel de Energia",
           "exclude_entities": "Descontar outros sensores de energia",
           "notify_services": "Enviar notificações para (opcional)",
@@ -44,8 +46,10 @@
           "sensitivity": "Sensibilidade"
         },
         "data_description": {
+          "kind": "Total: casa ou apartamento. Sempre ligado: frigorífico, arca, rack (avisa se parar). Por ciclos: termoacumulador, máquinas, aquecedores.",
           "dashboard_devices": "Consumos a vigiar. Se escolheres vários, são somados.",
           "energy_entities": "Qualquer sensor de energia com estatísticas de longo prazo.",
+          "power_entity": "Necessário no tipo 'Por ciclos': é com ele que se aprendem os ciclos e se avisa logo quando um aparelho fica ligado tempo demais.",
           "exclude_dashboard_devices": "Cargas conhecidas que são subtraídas antes da análise, por exemplo o carregador do carro, para que carregar à noite não seja reportado.",
           "exclude_entities": "O mesmo, para sensores que não estão no painel de Energia.",
           "notify_services": "Os eventos (wattwatch_anomaly) são sempre disparados; as notificações são opcionais. Nos telemóveis aparece um botão 'Silenciar 24h'.",
@@ -58,7 +62,8 @@
     "error": {
       "no_source": "Escolhe pelo menos um consumo para vigiar.",
       "source_and_exclude": "O mesmo sensor não pode ser vigiado e descontado.",
-      "no_name": "Dá um nome ao monitor."
+      "no_name": "Dá um nome ao monitor.",
+      "cycles_need_power": "O tipo 'Por ciclos' precisa de um sensor de potência."
     },
     "abort": {
       "already_configured": "Este consumo já está a ser vigiado.",
@@ -71,8 +76,10 @@
         "title": "WattWatch",
         "data": {
           "name": "Nome",
+          "kind": "Tipo",
           "dashboard_devices": "Aparelhos do painel de Energia",
           "energy_entities": "Outros sensores de energia",
+          "power_entity": "Sensor de potência (para 'Por ciclos')",
           "exclude_dashboard_devices": "Descontar aparelhos do painel de Energia",
           "exclude_entities": "Descontar outros sensores de energia",
           "notify_services": "Enviar notificações para (opcional)",
@@ -81,8 +88,10 @@
           "sensitivity": "Sensibilidade"
         },
         "data_description": {
+          "kind": "Total: casa ou apartamento. Sempre ligado: frigorífico, arca, rack (avisa se parar). Por ciclos: termoacumulador, máquinas, aquecedores.",
           "dashboard_devices": "Consumos a vigiar. Se escolheres vários, são somados.",
           "energy_entities": "Qualquer sensor de energia com estatísticas de longo prazo.",
+          "power_entity": "Necessário no tipo 'Por ciclos': é com ele que se aprendem os ciclos e se avisa logo quando um aparelho fica ligado tempo demais.",
           "exclude_dashboard_devices": "Cargas conhecidas que são subtraídas antes da análise, por exemplo o carregador do carro, para que carregar à noite não seja reportado.",
           "exclude_entities": "O mesmo, para sensores que não estão no painel de Energia.",
           "notify_services": "Os eventos (wattwatch_anomaly) são sempre disparados; as notificações são opcionais. Nos telemóveis aparece um botão 'Silenciar 24h'.",
@@ -95,7 +104,8 @@
     "error": {
       "no_source": "Escolhe pelo menos um consumo para vigiar.",
       "source_and_exclude": "O mesmo sensor não pode ser vigiado e descontado.",
-      "no_name": "Dá um nome ao monitor."
+      "no_name": "Dá um nome ao monitor.",
+      "cycles_need_power": "O tipo 'Por ciclos' precisa de um sensor de potência."
     }
   },
   "selector": {
@@ -104,6 +114,13 @@
         "low": "Baixa (poucos alertas, certeiros)",
         "normal": "Normal",
         "high": "Alta (mais alertas)"
+      }
+    },
+    "kind": {
+      "options": {
+        "total": "Total (casa, apartamento)",
+        "always_on": "Sempre ligado (frigorífico, arca, rack)",
+        "cycles": "Por ciclos (termoacumulador, máquinas, aquecedores)"
       }
     }
   },

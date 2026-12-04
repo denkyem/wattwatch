@@ -14,6 +14,11 @@ CONF_NOTIFY: Final = "notify_services"
 CONF_PAUSE_ENTITY: Final = "pause_entity"
 CONF_SENSITIVITY: Final = "sensitivity"
 CONF_TEMPERATURE_ENTITY: Final = "temperature_entity"
+CONF_KIND: Final = "kind"
+CONF_POWER_ENTITY: Final = "power_entity"
+
+KIND_OPTIONS: Final = ["total", "always_on", "cycles"]
+DEFAULT_KIND: Final = "total"
 
 SOURCE_ENERGY_HOME: Final = "energy_home"  # home consumption from the Energy dashboard
 SOURCE_ENTITIES: Final = "entities"  # one or more energy sensors
@@ -25,6 +30,8 @@ DEFAULT_SENSITIVITY: Final = "low"
 # evaluate a bit later to be sure the last hour is in.
 EVAL_MINUTE: Final = 12
 HISTORY_DAYS: Final = 50  # lookback (42) + margin
+CYCLE_HISTORY_DAYS: Final = 30  # 5-minute statistics (kept as long as the recorder keeps history)
+CYCLE_MERGE_MINUTES: Final = 10
 
 EVENT_ANOMALY: Final = f"{DOMAIN}_anomaly"
 NOTIFY_ACTION_SNOOZE: Final = "WATTWATCH_SNOOZE_"

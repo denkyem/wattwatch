@@ -97,3 +97,48 @@ async def test_monitor_learns_and_reports(recorder_mock, hass: HomeAssistant) ->
     anomaly = next(s for e, s in states.items() if e.startswith("binary_sensor."))
     assert anomaly.state == "off"
     assert events == []
+
+
+async def test_config_flow_cycles_needs_power(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "entities"})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"name": "Termo", "kind": "cycles", "energy_entities": ["sensor.termo_energy"], "sensitivity": "low"},
+    )
+    assert result["errors"] == {"base": "cycles_need_power"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "name": "Termo",
+            "kind": "cycles",
+            "energy_entities": ["sensor.termo_energy"],
+            "power_entity": "sensor.termo_power",
+            "sensitivity": "low",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["kind"] == "cycles"
+    assert result["data"]["power_entity"] == "sensor.termo_power"
+
+
+async def test_cycles_monitor_sets_up_without_power_history(hass: HomeAssistant) -> None:
+    await _import(hass, "sensor.termo_energy", 50)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Termo",
+        data={
+            "source": "entities",
+            "name": "Termo",
+            "kind": "cycles",
+            "energy_entities": ["sensor.termo_energy"],
+            "power_entity": "sensor.termo_power",
+            "sensitivity": "low",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.termo_power", "1500")
+    await hass.async_block_till_done()
+    assert entry.runtime_data.cycle_profile is None

@@ -13,20 +13,29 @@ from homeassistant.components.recorder.statistics import statistics_during_perio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_change,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_ENERGY_ENTITIES,
+    CONF_KIND,
     CONF_EXCLUDE_ENTITIES,
     CONF_NAME,
     CONF_NOTIFY,
     CONF_PAUSE_ENTITY,
+    CONF_POWER_ENTITY,
     CONF_SENSITIVITY,
     CONF_SOURCE,
     CONF_TEMPERATURE_ENTITY,
+    CYCLE_HISTORY_DAYS,
+    CYCLE_MERGE_MINUTES,
+    DEFAULT_KIND,
     DEFAULT_SENSITIVITY,
     DOMAIN,
     EVAL_MINUTE,
@@ -43,6 +52,13 @@ from .const import (
     STORAGE_VERSION,
 )
 from .engine import (
+    DETECTOR_RUNNING_LONG,
+    KIND_CYCLES,
+    CycleProfile,
+    check_cycles,
+    find_cycles,
+    learn_cycles,
+    power_threshold,
     DETECTOR_BASE_LOAD,
     Analysis,
     Days,
@@ -127,6 +143,10 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self._unsubs: list[CALLBACK_TYPE] = []
         self.days: Days = {}
         self.temps: Temps | None = None
+        self.cycle_profile: CycleProfile | None = None
+        self._run_start: datetime | None = None  # live cycle tracking (cycles monitors)
+        self._last_above: datetime | None = None
+        self._live_findings: list[Finding] = []
 
     # ------------------------------------------------------------- config
 
@@ -139,7 +159,10 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         return self.options.get(CONF_NAME) or self.entry.title
 
     def engine(self) -> Engine:
-        return Engine(sensitivity=self.options.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY))
+        return Engine(
+            sensitivity=self.options.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY),
+            kind=self.options.get(CONF_KIND, DEFAULT_KIND),
+        )
 
     # -------------------------------------------------------------- setup
 
@@ -151,6 +174,10 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             async_track_time_change(self.hass, self._scheduled_refresh, minute=EVAL_MINUTE, second=0)
         )
         self._unsubs.append(self.hass.bus.async_listen("mobile_app_notification_action", self._notification_action))
+        power = self.options.get(CONF_POWER_ENTITY)
+        if self.options.get(CONF_KIND) == KIND_CYCLES and power:
+            self._unsubs.append(async_track_state_change_event(self.hass, [power], self._power_changed))
+            self._unsubs.append(async_track_time_interval(self.hass, self._check_running, timedelta(minutes=1)))
 
     async def async_shutdown(self) -> None:
         for unsub in self._unsubs:
@@ -178,6 +205,122 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         raw = self._state.get("snooze_until")
         until = dt_util.parse_datetime(raw) if raw else None
         return until if until and until > dt_util.utcnow() else None
+
+    # ------------------------------------------------------- live cycles
+
+    @callback
+    def _power_changed(self, event: Event) -> None:
+        state = event.data.get("new_state")
+        if state is None or self.cycle_profile is None:
+            return
+        try:
+            watts = float(state.state)
+        except (TypeError, ValueError):
+            return
+        now = dt_util.now()
+        if watts > self.cycle_profile.threshold_w:
+            if self._run_start is None or (
+                self._last_above and now - self._last_above > timedelta(minutes=CYCLE_MERGE_MINUTES)
+            ):
+                self._run_start = now
+            self._last_above = now
+
+    @callback
+    def _check_running(self, _now: datetime) -> None:
+        profile = self.cycle_profile
+        if profile is None or self._run_start is None or self._last_above is None:
+            return
+        now = dt_util.now()
+        if now - self._last_above > timedelta(minutes=CYCLE_MERGE_MINUTES):
+            self._run_start = None  # the cycle ended
+            if self._live_findings:
+                self._live_findings = []
+                self._publish_active()
+            return
+        minutes = (now - self._run_start).total_seconds() / 60
+        if not profile.limit_minutes or profile.confidence < 0.75 or minutes < profile.limit_minutes:
+            return
+        if self._paused_now():
+            return
+        key = f"{DETECTOR_RUNNING_LONG}:{self._run_start.strftime('%Y-%m-%dT%H:%M')}"
+        if any(f.key == key for f in self._live_findings):
+            return
+        finding = Finding(
+            key=key,
+            detector=DETECTOR_RUNNING_LONG,
+            day=self._run_start.date(),
+            value=round(minutes, 0),
+            expected=round(profile.typical_minutes or 0, 0),
+            unit="min",
+            deviation_pct=round((minutes / profile.typical_minutes - 1) * 100, 0) if profile.typical_minutes else 0.0,
+            context={"limit_minutes": profile.limit_minutes, "start": self._run_start.isoformat()},
+        )
+        self._live_findings = [finding]
+        self.hass.async_create_task(self._live_alert(finding))
+
+    async def _live_alert(self, finding: Finding) -> None:
+        await self._handle_findings([finding])
+        await self._store.async_save(self._state)
+        self._publish_active()
+
+    @callback
+    def _publish_active(self) -> None:
+        if not self.data:
+            return
+        base = [f for f in (self.data.analysis.findings if self.data.analysis else [])]
+        self.data.active = base + [f for f in self._live_findings if f.key not in {b.key for b in base}]
+        self.data.last_alert = self._state.get("last_alert")
+        if self.data.status != STATUS_PAUSED:
+            self.data.status = STATUS_ANOMALY if self.data.active else (
+                STATUS_LEARNING if self.data.analysis and self.data.analysis.learning else STATUS_MONITORING
+            )
+        self.async_update_listeners()
+
+    async def async_fetch_power(self, days_back: int) -> list[tuple[datetime, float]]:
+        """5-minute mean power of the appliance (W)."""
+        entity_id = self.options.get(CONF_POWER_ENTITY)
+        if not entity_id:
+            return []
+        end = dt_util.utcnow()
+        start = end - timedelta(days=days_back)
+        try:
+            result = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                start,
+                end,
+                {entity_id},
+                "5minute",
+                {"power": "W"},
+                {"mean"},
+            )
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("%s: power statistics unavailable: %s", self.monitor_name, err)
+            return []
+        return [
+            (dt_util.as_local(dt_util.utc_from_timestamp(float(r["start"]))), float(r["mean"]))
+            for r in result.get(entity_id, [])
+            if r.get("mean") is not None
+        ]
+
+    async def _async_cycles(self, now: datetime) -> list[Finding]:
+        samples = await self.async_fetch_power(CYCLE_HISTORY_DAYS)
+        if not samples:
+            self.cycle_profile = None
+            return []
+        threshold = power_threshold(samples)
+        cycles = find_cycles(samples, threshold, merge_gap_minutes=CYCLE_MERGE_MINUTES)
+        profile = learn_cycles(cycles, threshold, now)
+        self.cycle_profile = profile
+        if cycles and cycles[-1].ongoing and self._run_start is None:
+            self._run_start = cycles[-1].start
+            self._last_above = max(self._last_above or cycles[-1].end, cycles[-1].end)
+        # running_long is handled live; here only finished cycles
+        return [
+            f
+            for f in check_cycles(cycles, profile, now, self.engine().thresholds)
+            if f.detector != DETECTOR_RUNNING_LONG
+        ]
 
     # ------------------------------------------------------------ sources
 
@@ -304,6 +447,10 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         analysis = await self.hass.async_add_executor_job(
             self.engine().analyse, self.days, now, self._excluded_days(), self.temps
         )
+        if self.options.get(CONF_KIND) == KIND_CYCLES and self.options.get(CONF_POWER_ENTITY):
+            cycle_findings = await self._async_cycles(now)
+            if now.date() not in self._excluded_days():
+                analysis.findings.extend(cycle_findings)
         last_alert = self._state.get("last_alert")
         if not paused:
             await self._handle_findings(analysis.findings)
@@ -312,7 +459,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
 
         if paused:
             status = STATUS_PAUSED
-        elif analysis.findings:
+        elif analysis.findings or self._live_findings:
             status = STATUS_ANOMALY
         elif analysis.learning:
             status = STATUS_LEARNING
@@ -324,7 +471,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             sources=sources,
             hours_of_data=count,
             snoozed_until=self._snoozed_until(),
-            active=list(analysis.findings),
+            active=list(analysis.findings) + [f for f in self._live_findings if f.key not in {a.key for a in analysis.findings}],
             last_alert=last_alert,
         )
 
@@ -362,9 +509,9 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
                 **finding.as_dict(),
             },
         )
-        if snoozed:
+        if snoozed and not finding.critical:
             return
-        await self._send(title, message, language)
+        await self._send(title, message, language, critical=finding.critical)
 
     async def async_test_notification(self) -> None:
         """Send a sample alert to the configured targets (no event is fired)."""
@@ -377,7 +524,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         )
         await self._send(format_title(self.monitor_name, language), message, language)
 
-    async def _send(self, title: str, message: str, language: str) -> None:
+    async def _send(self, title: str, message: str, language: str, critical: bool = False) -> None:
         for service in self.options.get(CONF_NOTIFY) or []:
             data: dict[str, Any] = {"title": title, "message": message}
             if service.startswith("mobile_app_"):
@@ -391,6 +538,16 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
                         }
                     ],
                 }
+                if critical:
+                    # Android: alarm stream, high priority. iOS: critical alert.
+                    data["data"].update(
+                        {
+                            "ttl": 0,
+                            "priority": "high",
+                            "channel": "alarm_stream",
+                            "push": {"sound": {"name": "default", "critical": 1, "volume": 1.0}},
+                        }
+                    )
             try:
                 await self.hass.services.async_call("notify", service, data, blocking=True)
             except Exception as err:  # noqa: BLE001 - one bad target must not stop the others
