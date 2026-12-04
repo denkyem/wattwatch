@@ -36,13 +36,14 @@ DETECTOR_DAILY_FINAL = "daily_final"
 DETECTOR_BASE_LOAD = "base_load"
 DETECTOR_HOUR = "hour"
 DETECTOR_STOPPED = "stopped"
+DETECTOR_AWAY = "away"
 
 KIND_TOTAL = "total"  # a home or a flat: everything
 KIND_ALWAYS_ON = "always_on"  # fridge, freezer, rack: should never stop
 KIND_CYCLES = "cycles"  # water heater, machines, heaters: run in cycles
 
 DETECTORS_BY_KIND: dict[str, set[str]] = {
-    KIND_TOTAL: {DETECTOR_DAILY, DETECTOR_BASE_LOAD, DETECTOR_HOUR},
+    KIND_TOTAL: {DETECTOR_DAILY, DETECTOR_BASE_LOAD, DETECTOR_HOUR, DETECTOR_AWAY},
     KIND_ALWAYS_ON: {DETECTOR_DAILY, DETECTOR_BASE_LOAD, DETECTOR_STOPPED},
     # Appliances in cycles are watched through their cycles: how much they are
     # used per day is a choice (heaters, machines), not a fault.
@@ -145,6 +146,8 @@ class Analysis:
     base_load_normal_w: float | None = None
     temperature: float | None = None  # mean outdoor temperature today so far
     uses_temperature: bool = False
+    uses_occupancy: bool = False
+    people_home: float | None = None
     temperature_slope: float | None = None  # kWh per °C (cumulative so far)
     findings: list[Finding] = field(default_factory=list)
 
@@ -346,6 +349,100 @@ class Engine:
         self.detectors = DETECTORS_BY_KIND[self.kind]
         self.feedback = feedback or Feedback()
 
+    # --- occupancy ----------------------------------------------------------
+
+    _occ: "Temps | None" = None  # people at home per hour (mean over the hour)
+    _pool_src: "tuple[Days, set[date]] | None" = None  # (days, excluded) in occupancy mode
+    _occ_max: float = 1.0
+
+    def _occ_sum(self, day: date, first: int, last: int) -> float | None:
+        """Person-hours at home in hours first..last of a day."""
+        if not self._occ or day not in self._occ:
+            return None
+        window = self._occ[day][first : last + 1]
+        present = [v for v in window if v is not None]
+        if len(present) < len(window) - 1 or not present:
+            return None
+        return sum(present) * len(window) / len(present)
+
+    def _occ_kernel(self, refs: list[date], target: date, first: int, last: int) -> list[float] | None:
+        """Similarity weights: days with a similar occupancy count more.
+
+        Returns None when occupancy is unknown or when too few similar days
+        exist; the plain reference is used then.
+        """
+        x_target = self._occ_sum(target, first, last)
+        if x_target is None:
+            return None
+        span = (last - first + 1) * self._occ_max
+        ks = []
+        for d in refs:
+            x = self._occ_sum(d, first, last)
+            ks.append(0.3 if x is None else math.exp(-(((x - x_target) / span) / 0.2) ** 2))
+        total, squares = sum(ks), sum(k * k for k in ks)
+        if squares <= 0 or total * total / squares < 5:
+            return None
+        return ks
+
+    def _refs_and_kernel(
+        self, refs: list[date], target: date, first: int, last: int
+    ) -> tuple[list[date], list[float] | None]:
+        """Occupancy-weighted references.
+
+        With occupancy, who is at home says more than the day of the week: all
+        recent days are used, weighted by how similar their occupancy was. When
+        too few days match, the same-type days are used instead.
+        """
+        if self._pool_src:
+            days, excluded = self._pool_src
+            pool = [
+                d
+                for d in (target - timedelta(days=i) for i in range(1, self.settings.lookback_days + 1))
+                if d in days and d not in excluded and _complete(days[d])
+            ]
+            kernel = self._occ_kernel(pool, target, first, last)
+            if kernel:
+                return pool, kernel
+        return refs, self._occ_kernel(refs, target, first, last)
+
+    def _away_check(self, days: Days, today: date, last_hour: int, refs: list[date]) -> dict | None:
+        """Nobody home for the last two hours, yet consumption is clearly up."""
+        occ = self._occ
+        if not occ or today not in occ or last_hour < 1:
+            return None
+        now_occ = [occ[today][last_hour - 1], occ[today][last_hour]]
+        if any(v is None or v > 0.05 for v in now_occ):
+            return None
+        cur = days.get(today)
+        if not cur or cur[last_hour] is None or cur[last_hour - 1] is None:
+            return None
+        actual = cur[last_hour] + cur[last_hour - 1]
+        sums = []
+        for d in refs:
+            o, v = occ.get(d), days.get(d)
+            if not o or not v:
+                continue
+            for h in range(1, 24):
+                if (
+                    o[h] is not None
+                    and o[h - 1] is not None
+                    and o[h] <= 0.05
+                    and o[h - 1] <= 0.05
+                    and v[h] is not None
+                    and v[h - 1] is not None
+                ):
+                    sums.append(v[h] + v[h - 1])
+        if len(sums) < 12:
+            return None
+        t = self.thresholds
+        sums.sort()
+        p95 = sums[min(len(sums) - 1, int(len(sums) * 0.95))]
+        med, sig = robust_stats(sums, [1.0] * len(sums))
+        sig = max(sig, 0.05 * med, 0.02)
+        margin = max(0.3, 0.4 * t.abs_kwh)
+        triggered = actual > p95 * (1 + t.rel / 2) and actual - p95 >= margin and (actual - med) / sig >= t.z
+        return {"actual": actual, "expected": p95, "triggered": triggered, "away_samples": len(sums)}
+
     # --- hour of day --------------------------------------------------------
 
     def _hour_check(
@@ -356,12 +453,13 @@ class Engine:
             return None
         s, t = self.settings, self.thresholds
         ys, ws, xs = [], [], []
-        for d in refs:
+        refs, kernel = self._refs_and_kernel(refs, target, hour, hour)
+        for i, d in enumerate(refs):
             v = days[d][hour]
             if v is None:
                 continue
             ys.append(v)
-            ws.append(_weight((target - d).days, s))
+            ws.append(_weight((target - d).days, s) * (kernel[i] if kernel else 1.0))
             xs.append(_temp_feature(temps, d, hour))
         if len(ys) < 5:
             return None
@@ -486,7 +584,10 @@ class Engine:
         if not refs or target not in days:
             return None
         s, t = self.settings, self.thresholds
+        refs, kernel = self._refs_and_kernel(refs, target, 0, hour)
         weights = [_weight((target - d).days, s) for d in refs]
+        if kernel:
+            weights = [w * k for w, k in zip(weights, kernel)]
         x_target = _temp_feature(temps, target, hour)
         model = fit_expected(
             [_cumulative(days[d], hour) for d in refs],
@@ -525,6 +626,7 @@ class Engine:
             "uses_temp": model.uses_temp,
             "slope": model.slope,
             "temperature": x_target,
+            "uses_occupancy": kernel is not None,
         }
 
     # --- base load ----------------------------------------------------------
@@ -534,10 +636,15 @@ class Engine:
         return _temp_mean(temps, night, s.night_start, s.night_end - 1)
 
     def _base_reference(
-        self, days: Days, first_run_night: date, excluded: set[date], temps: Temps | None
+        self,
+        days: Days,
+        first_run_night: date,
+        excluded: set[date],
+        temps: Temps | None,
+        target_night: date | None = None,
     ) -> tuple[list[float], list[float], list[float | None]]:
         s = self.settings
-        values, weights, xs = [], [], []
+        values, weights, xs, nights = [], [], [], []
         for i in range(1, s.base_reference_nights + 1):
             d = first_run_night - timedelta(days=i)
             if d in excluded or d not in days:
@@ -549,6 +656,11 @@ class Engine:
                 values.append(v)
                 weights.append(_weight(i, s))
                 xs.append(self._night_temp(temps, d))
+                nights.append(d)
+        if target_night is not None and nights:
+            kernel = self._occ_kernel(nights, target_night, s.night_start, s.night_end - 1)
+            if kernel:
+                weights = [w * k for w, k in zip(weights, kernel)]
         return values, weights, xs
 
     def _base_triggered(self, value: float, model: Model) -> bool:
@@ -560,7 +672,12 @@ class Engine:
     # --- main ---------------------------------------------------------------
 
     def analyse(
-        self, days: Days, now: datetime, excluded: set[date] | None = None, temps: Temps | None = None
+        self,
+        days: Days,
+        now: datetime,
+        excluded: set[date] | None = None,
+        temps: Temps | None = None,
+        occupancy: Temps | None = None,
     ) -> Analysis:
         """Evaluate at `now`. Only completed hours of today are used."""
         excluded = excluded or set()
@@ -583,8 +700,22 @@ class Engine:
             tview[today] = tslots
         else:
             tview = temps
+        if occupancy:
+            oview = dict(occupancy)
+            if today in occupancy:
+                oslots = list(occupancy[today])
+                for h in range(now.hour, 24):
+                    oslots[h] = None
+                oview[today] = oslots
+            self._occ = oview
+            self._occ_max = max(1.0, max((v for sl in occupancy.values() for v in sl if v is not None), default=1.0))
+            if today in oview and last_hour is not None and oview[today][last_hour] is not None:
+                result.people_home = round(oview[today][last_hour], 1)
+        else:
+            self._occ = None
 
         refs, same_type = self._reference_days(view, today, excluded)
+        self._pool_src = (view, excluded) if self._occ else None
         result.reference_days = len(refs)
         result.daily_confidence = self._daily_confidence(today, refs, same_type)
 
@@ -600,6 +731,7 @@ class Engine:
                 result.temperature = round(now_check["temperature"], 1) if now_check["temperature"] is not None else None
                 result.uses_temperature = now_check["uses_temp"]
                 result.temperature_slope = now_check["slope"]
+                result.uses_occupancy = now_check["uses_occupancy"]
                 if now_check["expected"] > 0:
                     result.deviation_so_far_pct = round((now_check["actual"] / now_check["expected"] - 1) * 100, 1)
                 if (
@@ -671,6 +803,32 @@ class Engine:
                     )
                 )
 
+        # Nobody home and consumption clearly up (left something on?).
+        if (
+            DETECTOR_AWAY in self.detectors
+            and self._occ
+            and last_hour is not None
+            and refs
+            and today not in excluded
+            and result.daily_confidence >= s.min_confidence
+        ):
+            away = self._away_check(view, today, last_hour, refs)
+            if away and away["triggered"]:
+                result.findings.append(
+                    Finding(
+                        key=f"{DETECTOR_AWAY}:{today.isoformat()}",
+                        detector=DETECTOR_AWAY,
+                        day=today,
+                        value=round(away["actual"], 2),
+                        expected=round(away["expected"], 2),
+                        unit="kWh",
+                        deviation_pct=round((away["actual"] / max(away["expected"], 0.01) - 1) * 100, 0),
+                        hour=last_hour,
+                        hours=2,
+                        context={"away_samples": away["away_samples"]},
+                    )
+                )
+
         # Always on: stopped (no consumption for longer than ever seen).
         if DETECTOR_STOPPED in self.detectors and last_hour is not None and refs and today not in excluded:
             stop = self._stopped_check(view, today, last_hour, refs)
@@ -727,11 +885,11 @@ class Engine:
         if last_value is not None:
             result.base_load_w = round(last_value, 1)
         run_start = last_night - timedelta(days=t.base_nights - 1)
-        values, weights, xs = self._base_reference(view, run_start, excluded, tview)
+        values, weights, xs = self._base_reference(view, run_start, excluded, tview, last_night)
         result.reference_nights = len(values)
         result.base_confidence = round(min(1.0, len(values) / s.base_target), 3)
         if values:
-            nv, nw, nx = self._base_reference(view, last_night + timedelta(days=1), excluded, tview)
+            nv, nw, nx = self._base_reference(view, last_night + timedelta(days=1), excluded, tview, last_night)
             normal = fit_expected(nv, nw, nx, self._night_temp(tview, last_night)) if nv else None
             result.base_load_normal_w = round(normal.expected, 1) if normal else None
             run = 0
@@ -787,12 +945,13 @@ def backtest(
     end: datetime,
     excluded: set[date] | None = None,
     temps: Temps | None = None,
+    occupancy: Temps | None = None,
 ) -> list[Finding]:
     """Replay the engine hour by hour; return the first occurrence of each finding key."""
     seen: dict[str, Finding] = {}
     now = start
     while now <= end:
-        for finding in engine.analyse(days, now, excluded, temps).findings:
+        for finding in engine.analyse(days, now, excluded, temps, occupancy).findings:
             seen.setdefault(finding.key, finding)
         now += timedelta(hours=1)
     return list(seen.values())

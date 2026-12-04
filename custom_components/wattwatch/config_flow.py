@@ -16,6 +16,7 @@ from .const import (
     CONF_EXCLUDE_ENTITIES,
     CONF_NAME,
     CONF_NOTIFY,
+    CONF_OCCUPANCY,
     CONF_PAUSE_ENTITY,
     CONF_POWER_ENTITY,
     CONF_SENSITIVITY,
@@ -93,6 +94,9 @@ def _schema(hass: HomeAssistant, source: str, dashboard: dict[str, str], current
             options=_notify_services(hass), multiple=True, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN
         )
     )
+    fields[vol.Optional(CONF_OCCUPANCY, default=current.get(CONF_OCCUPANCY) or [])] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain=["person", "device_tracker", "binary_sensor"], multiple=True)
+    )
     temp_key = vol.Optional(
         CONF_TEMPERATURE_ENTITY, description={"suggested_value": current.get(CONF_TEMPERATURE_ENTITY)}
     )
@@ -126,6 +130,8 @@ def _clean(source: str, user_input: dict[str, Any]) -> tuple[dict[str, Any], str
         CONF_NOTIFY: user_input.get(CONF_NOTIFY) or [],
         CONF_SENSITIVITY: user_input.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY),
     }
+    if user_input.get(CONF_OCCUPANCY):
+        data[CONF_OCCUPANCY] = user_input[CONF_OCCUPANCY]
     if user_input.get(CONF_TEMPERATURE_ENTITY):
         data[CONF_TEMPERATURE_ENTITY] = user_input[CONF_TEMPERATURE_ENTITY]
     if user_input.get(CONF_PAUSE_ENTITY):

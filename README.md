@@ -8,7 +8,7 @@ It learns from the **long-term statistics Home Assistant already keeps**. If you
 
 | Kind | For | Detectors |
 |---|---|---|
-| **Total** | a home, a flat | day above normal, unusual hour, base load |
+| **Total** | a home, a flat | day above normal, unusual hour, base load, home empty (with people) |
 | **Always on** | fridge, freezer, rack | **stopped** (critical alert), day above normal, base load |
 | **Cycles** | water heater, washing machine, dishwasher, heaters | **running too long** (live), **cycle much longer than normal**, day above normal |
 
@@ -18,6 +18,7 @@ It learns from the **long-term statistics Home Assistant already keeps**. If you
 |---|---|
 | **Day above normal** | By 15h today the home has used 9 kWh, when 5 kWh is normal by that hour on a weekday. Checked every hour. The previous full day is checked again the next morning, to catch late evening anomalies. |
 | **Unusual hour** | 2 kWh between 3h and 5h, when 0.4 kWh is normal at that time. Two hours in a row are needed, and there is at most one consumption alert per day, shared with the day check. |
+| **Home empty, consumption up** (with people) | Nobody has been home for 2 hours, yet those 2 hours used 1.5 kWh, when an empty home normally uses at most 0.3 kWh. Was something left on? |
 | **Stopped** (always on) | The freezer has used nothing for 2 h, when it never stops for that long. Sent as a **critical** notification, which rings even on silent and also gets through a snooze. |
 | **Running too long** (cycles) | The water heater has been heating for 3 h, when a normal cycle takes 45 min and the longest normal ones about 1 h. Checked every minute from the power sensor, so the alert comes while it is still running. |
 | **Cycle much longer than normal** (cycles) | A finished cycle took at least 1.5× the longest normal cycles. |
@@ -51,6 +52,7 @@ For each monitor you can set:
 - **Notifications** (optional): any `notify` service. On phones (`mobile_app_*`) the notification has a *Snooze 24h* button.
 - **Pause entity** (optional): for example a holiday or guests switch. While it is on, nothing is reported, and those days are not used for learning.
 - **Outdoor temperature** (optional): explains heating and cooling. A cold day is only an anomaly if consumption is above what is normal *for that temperature*. WattWatch fits a robust line (consumption vs temperature) on recent history and only uses it when it clearly explains the data. It uses the coldest half of the last 24 hours, so a sensor that gets direct sun during the day still works.
+- **People who count** (optional): `person`, `device_tracker` or presence `binary_sensor` entities. Each day is compared with recent days of similar occupancy (who was home, and for how long), so a weekend with everyone in is compared with others like it. It also enables the **home empty** alert.
 - **Sensitivity**: *Low* (the default) gives few, trustworthy alerts; *Normal* and *High* give more.
 
 ### Data quality
@@ -132,6 +134,5 @@ data:
 
 ## Roadmap
 
-- v0.4: number of people at home as a factor.
 - v0.5: a panel page (like RoomMind) with all monitors, charts and settings.
 - v0.6: pause from a calendar (e.g. an all-day "Holidays" event).

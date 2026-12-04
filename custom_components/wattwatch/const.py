@@ -16,6 +16,7 @@ CONF_SENSITIVITY: Final = "sensitivity"
 CONF_TEMPERATURE_ENTITY: Final = "temperature_entity"
 CONF_KIND: Final = "kind"
 CONF_POWER_ENTITY: Final = "power_entity"
+CONF_OCCUPANCY: Final = "occupancy_entities"
 
 KIND_OPTIONS: Final = ["total", "always_on", "cycles"]
 DEFAULT_KIND: Final = "total"

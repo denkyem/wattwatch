@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .engine import (
+    DETECTOR_AWAY,
     DETECTOR_BASE_LOAD,
     DETECTOR_DAILY,
     DETECTOR_DAILY_FINAL,
@@ -77,6 +78,17 @@ def format_message(monitor: str, finding: Finding, language: str) -> str:
         return (
             f"Unusual consumption for this time of day: {value} kWh between {start:02d}h and {end:02d}h, "
             f"while {expected} kWh is normal ({pct})."
+        )
+
+    if finding.detector == DETECTOR_AWAY:
+        if pt:
+            return (
+                f"Não está ninguém em casa e as últimas 2 h gastaram {value} kWh, quando com a casa vazia "
+                f"costuma ser até {expected} kWh ({pct}). Ficou alguma coisa ligada?"
+            )
+        return (
+            f"Nobody is home and the last 2 h used {value} kWh, while up to {expected} kWh is normal "
+            f"with the home empty ({pct}). Was something left on?"
         )
 
     if finding.detector == DETECTOR_STOPPED:

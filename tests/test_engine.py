@@ -374,3 +374,46 @@ def test_feedback_base_from_accepts_new_level():
     res = eng.analyse(days, datetime(2026, 3, 25, 7))
     assert all(f.detector != "base_load" for f in res.findings)
     assert res.base_load_normal_w > 200
+
+
+def _occupied_series(days_n: int, extra=None, seed: int = 7):
+    """Two people. On 'home' days they stay in (+0.35 kWh/h 9h-18h); on 'away' days nobody is home 9h-18h."""
+    rnd = random.Random(seed)
+    start = date(2026, 1, 1)
+    energy, occ = [], []
+    for i in range(days_n):
+        d = start + timedelta(days=i)
+        home_day = (i % 5) in (0, 1)  # 2 days in 5
+        for h in range(24):
+            when = datetime(d.year, d.month, d.day, h)
+            at_work = 9 <= h < 18 and not home_day
+            people = 0.0 if at_work else 2.0
+            kwh = PROFILE[h] * (1 + rnd.uniform(-0.1, 0.1))
+            if at_work:
+                kwh = 0.15 * (1 + rnd.uniform(-0.1, 0.1))
+            elif 9 <= h < 18:
+                kwh += 0.35
+            if extra:
+                kwh = extra(when, kwh)
+            energy.append((when, kwh))
+            occ.append((when, people))
+    return group_by_day(energy), group_temps(occ)
+
+
+def test_day_at_home_compared_with_days_at_home():
+    days, occ = _occupied_series(80)
+    eng = Engine()
+    found = backtest(eng, days, datetime(2026, 2, 20), datetime(2026, 3, 20, 23), occupancy=occ)
+    assert found == []
+    res = eng.analyse(days, datetime(2026, 3, 16, 16, 12), occupancy=occ)  # i=74 -> home day
+    assert res.uses_occupancy
+
+
+def test_something_left_on_while_away():
+    bad = datetime(2026, 3, 19)  # i=77 -> away day
+    days, occ = _occupied_series(
+        80, extra=lambda when, kwh: kwh + 1.2 if when.date() == bad.date() and 10 <= when.hour < 14 else kwh
+    )
+    found = backtest(Engine(), days, datetime(2026, 3, 19), datetime(2026, 3, 19, 23), occupancy=occ)
+    away = [f for f in found if f.detector == "away"]
+    assert len(away) == 1 and away[0].hour in (10, 11)

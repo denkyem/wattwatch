@@ -17,6 +17,7 @@
           "exclude_dashboard_devices": "Discount devices from the Energy dashboard",
           "exclude_entities": "Discount other energy sensors",
           "notify_services": "Send notifications to (optional)",
+          "occupancy_entities": "People who count (optional)",
           "temperature_entity": "Outdoor temperature (optional)",
           "pause_entity": "Pause while this entity is on (optional)",
           "sensitivity": "Sensitivity"
@@ -25,6 +26,7 @@
           "exclude_dashboard_devices": "Known loads that are subtracted before the analysis, e.g. an EV charger, so charging at night is not reported.",
           "exclude_entities": "Same as above, for sensors that are not in the Energy dashboard.",
           "notify_services": "Events (wattwatch_anomaly) are always fired; notifications are optional. Phones get a 'Snooze 24h' button.",
+          "occupancy_entities": "People (or presence sensors) whose being home explains consumption. Each day is compared with days of similar occupancy, and you are warned when the home is empty but consumption is high.",
           "temperature_entity": "Explains heating/cooling: a cold day is only an anomaly if consumption is above what is normal for that temperature. Uses the sensor's long-term statistics.",
           "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
           "sensitivity": "Low gives few, trustworthy alerts."
@@ -41,6 +43,7 @@
           "exclude_dashboard_devices": "Discount devices from the Energy dashboard",
           "exclude_entities": "Discount other energy sensors",
           "notify_services": "Send notifications to (optional)",
+          "occupancy_entities": "People who count (optional)",
           "temperature_entity": "Outdoor temperature (optional)",
           "pause_entity": "Pause while this entity is on (optional)",
           "sensitivity": "Sensitivity"
@@ -53,6 +56,7 @@
           "exclude_dashboard_devices": "Known loads that are subtracted before the analysis, e.g. an EV charger, so charging at night is not reported.",
           "exclude_entities": "Same as above, for sensors that are not in the Energy dashboard.",
           "notify_services": "Events (wattwatch_anomaly) are always fired; notifications are optional. Phones get a 'Snooze 24h' button.",
+          "occupancy_entities": "People (or presence sensors) whose being home explains consumption. Each day is compared with days of similar occupancy, and you are warned when the home is empty but consumption is high.",
           "temperature_entity": "Explains heating/cooling: a cold day is only an anomaly if consumption is above what is normal for that temperature. Uses the sensor's long-term statistics.",
           "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
           "sensitivity": "Low gives few, trustworthy alerts."
@@ -83,6 +87,7 @@
           "exclude_dashboard_devices": "Discount devices from the Energy dashboard",
           "exclude_entities": "Discount other energy sensors",
           "notify_services": "Send notifications to (optional)",
+          "occupancy_entities": "People who count (optional)",
           "temperature_entity": "Outdoor temperature (optional)",
           "pause_entity": "Pause while this entity is on (optional)",
           "sensitivity": "Sensitivity"
@@ -95,6 +100,7 @@
           "exclude_dashboard_devices": "Known loads that are subtracted before the analysis, e.g. an EV charger, so charging at night is not reported.",
           "exclude_entities": "Same as above, for sensors that are not in the Energy dashboard.",
           "notify_services": "Events (wattwatch_anomaly) are always fired; notifications are optional. Phones get a 'Snooze 24h' button.",
+          "occupancy_entities": "People (or presence sensors) whose being home explains consumption. Each day is compared with days of similar occupancy, and you are warned when the home is empty but consumption is high.",
           "temperature_entity": "Explains heating/cooling: a cold day is only an anomaly if consumption is above what is normal for that temperature. Uses the sensor's long-term statistics.",
           "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
           "sensitivity": "Low gives few, trustworthy alerts."

@@ -28,6 +28,7 @@ from .const import (
     CONF_EXCLUDE_ENTITIES,
     CONF_NAME,
     CONF_NOTIFY,
+    CONF_OCCUPANCY,
     CONF_PAUSE_ENTITY,
     CONF_POWER_ENTITY,
     CONF_SENSITIVITY,
@@ -115,6 +116,47 @@ def energy_home_sources(prefs: dict | None) -> dict[str, int]:
     return signed
 
 
+HOME_STATES = {"home", "on"}
+
+
+def occupancy_by_hour(history_result: dict, entity_ids: list[str], start: datetime, end: datetime) -> Temps:
+    """Mean number of the chosen people at home in each local clock hour."""
+    totals: dict[datetime, float] = {}
+    for entity_id in entity_ids:
+        rows = history_result.get(entity_id) or []
+        changes: list[tuple[datetime, bool]] = []
+        for row in rows:
+            if isinstance(row, dict):
+                state, when = row.get("state"), row.get("last_changed")
+                when = dt_util.parse_datetime(when) if isinstance(when, str) else when
+            else:
+                state, when = row.state, row.last_changed
+            if when is None or state in ("unavailable", "unknown"):
+                continue
+            changes.append((max(when, start), state in HOME_STATES))
+        if not changes:
+            continue
+        changes.sort()
+        changes.append((end, changes[-1][1]))
+        for (t0, home), (t1, _) in zip(changes, changes[1:]):
+            if not home or t1 <= t0:
+                continue
+            t = t0
+            while t < t1:
+                hour = t.replace(minute=0, second=0, microsecond=0)
+                nxt = min(hour + timedelta(hours=1), t1)
+                totals[hour] = totals.get(hour, 0.0) + (nxt - t).total_seconds() / 3600
+                t = nxt
+    occ: Temps = {}
+    hour = start.replace(minute=0, second=0, microsecond=0)
+    while hour < end:
+        local = dt_util.as_local(hour)
+        slots = occ.setdefault(local.date(), [None] * 24)
+        slots[local.hour] = round(totals.get(hour, 0.0), 3)
+        hour += timedelta(hours=1)
+    return occ
+
+
 async def async_energy_prefs(hass: HomeAssistant) -> dict | None:
     """Energy dashboard preferences, or None when unavailable."""
     try:
@@ -153,6 +195,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self._unsubs: list[CALLBACK_TYPE] = []
         self.days: Days = {}
         self.temps: Temps | None = None
+        self.occupancy: Temps | None = None
         self.cycle_profile: CycleProfile | None = None
         self._run_start: datetime | None = None  # live cycle tracking (cycles monitors)
         self._last_above: datetime | None = None
@@ -492,6 +535,33 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         ]
         return group_temps(samples) if samples else None
 
+    async def async_fetch_occupancy(self, days_back: int) -> Temps | None:
+        """People at home per local hour (sum over the chosen people), from history."""
+        entity_ids = self.options.get(CONF_OCCUPANCY) or []
+        if not entity_ids:
+            return None
+        from homeassistant.components.recorder import history  # noqa: PLC0415
+
+        end = dt_util.utcnow()
+        start = (end - timedelta(days=days_back)).replace(minute=0, second=0, microsecond=0)
+        try:
+            result = await get_instance(self.hass).async_add_executor_job(
+                lambda: history.get_significant_states(
+                    self.hass,
+                    start,
+                    end,
+                    entity_ids,
+                    significant_changes_only=False,
+                    minimal_response=True,
+                    no_attributes=True,
+                    include_start_time_state=True,
+                )
+            )
+        except Exception as err:  # noqa: BLE001 - occupancy is optional
+            _LOGGER.warning("%s: occupancy history unavailable: %s", self.monitor_name, err)
+            return None
+        return occupancy_by_hour(result, entity_ids, start, end)
+
     # ------------------------------------------------------------- update
 
     def _paused_now(self) -> bool:
@@ -525,11 +595,12 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             return WattWatchData(status=STATUS_NO_DATA, analysis=None, sources=sources)
         self.days, count = await self.async_fetch_days(sources, HISTORY_DAYS)
         self.temps = await self.async_fetch_temps(HISTORY_DAYS)
+        self.occupancy = await self.async_fetch_occupancy(HISTORY_DAYS)
         if count == 0:
             return WattWatchData(status=STATUS_NO_DATA, analysis=None, sources=sources, hours_of_data=0)
 
         analysis = await self.hass.async_add_executor_job(
-            self.engine().analyse, self.days, now, self._excluded_days(), self.temps
+            self.engine().analyse, self.days, now, self._excluded_days(), self.temps, self.occupancy
         )
         if self.options.get(CONF_KIND) == KIND_CYCLES and self.options.get(CONF_POWER_ENTITY):
             cycle_findings = await self._async_cycles(now)
@@ -650,9 +721,10 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         sources = await self.async_sources()
         days, _ = await self.async_fetch_days(sources, days_back + HISTORY_DAYS)
         temps = await self.async_fetch_temps(days_back + HISTORY_DAYS)
+        occupancy = await self.async_fetch_occupancy(days_back + HISTORY_DAYS)
         now = dt_util.now().replace(minute=EVAL_MINUTE, second=0, microsecond=0)
         start = now - timedelta(days=days_back)
         found = await self.hass.async_add_executor_job(
-            backtest, self.engine(), days, start, now, self._excluded_days(), temps
+            backtest, self.engine(), days, start, now, self._excluded_days(), temps, occupancy
         )
         return [f.as_dict() for f in found]

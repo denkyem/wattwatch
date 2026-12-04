@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 — 2026-12-04
+
+- **People who count**: optional `person` / `device_tracker` / presence entities per monitor. Each day (and hour, and night) is compared with recent days of similar occupancy, using an occupancy-similarity weighting on top of the temperature model. Falls back to same-type days when too few similar days exist.
+- **Home empty, consumption up**: nobody home for the last 2 hours and consumption clearly above what the empty home normally uses.
+- Status attributes `people_home` and `uses_occupancy`.
+
 ## 0.3.0 — 2026-12-04
 
 - **It's normal**: teach a monitor from the notification, a button, the card or the `wattwatch.mark_normal` action. Day and hour alerts become more tolerant (fades out in about a month). For base load, the new level becomes normal. Long cycles up to that length become fine.
