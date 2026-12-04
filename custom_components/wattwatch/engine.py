@@ -91,6 +91,18 @@ class Settings:
 
 
 @dataclass
+class Feedback:
+    """What the user taught the monitor with "It's normal"."""
+
+    tolerance: dict[str, float] = field(default_factory=dict)  # detector group -> factor >= 1
+    base_from: date | None = None  # base load: only learn from this night on
+    cycle_accept_minutes: float | None = None  # cycles up to this long are fine
+
+    def factor(self, group: str) -> float:
+        return max(1.0, self.tolerance.get(group, 1.0))
+
+
+@dataclass
 class Finding:
     """Something outside the normal pattern."""
 
@@ -322,12 +334,17 @@ class Engine:
     """Stateless evaluator. Everything is recomputed from the series."""
 
     def __init__(
-        self, settings: Settings | None = None, sensitivity: str = SENSITIVITY_LOW, kind: str = KIND_TOTAL
+        self,
+        settings: Settings | None = None,
+        sensitivity: str = SENSITIVITY_LOW,
+        kind: str = KIND_TOTAL,
+        feedback: Feedback | None = None,
     ) -> None:
         self.settings = settings or Settings()
         self.thresholds = SENSITIVITIES.get(sensitivity, SENSITIVITIES[SENSITIVITY_LOW])
         self.kind = kind if kind in DETECTORS_BY_KIND else KIND_TOTAL
         self.detectors = DETECTORS_BY_KIND[self.kind]
+        self.feedback = feedback or Feedback()
 
     # --- hour of day --------------------------------------------------------
 
@@ -352,9 +369,12 @@ class Engine:
         actual = days[target][hour]
         expected = model.expected
         sigma = max(model.sigma, 0.05 * expected, 0.01)
-        margin = max(0.4 * t.abs_kwh, 1.5 * expected_day / 24)
+        f = self.feedback.factor(DETECTOR_HOUR)
+        margin = max(0.4 * t.abs_kwh, 1.5 * expected_day / 24) * f
         excess = actual - expected
-        triggered = excess >= margin and actual >= max(expected, 0.01) * (1 + 2 * t.rel) and excess / sigma >= t.z
+        triggered = (
+            excess >= margin and actual >= max(expected, 0.01) * (1 + 2 * t.rel * f) and excess / sigma >= t.z * f
+        )
         return {"actual": actual, "expected": expected, "z": excess / sigma, "triggered": triggered}
 
     @staticmethod
@@ -484,7 +504,8 @@ class Engine:
         actual = _cumulative(days[target], hour)
         sigma = max(model.sigma, 0.05 * expected, 0.02)
         excess = actual - expected
-        margin = max(t.abs_kwh, t.abs_frac * expected_day)
+        f = self.feedback.factor(DETECTOR_DAILY)
+        margin = max(t.abs_kwh, t.abs_frac * expected_day) * f
         # A device that is normally off (e.g. a heater in autumn) has no
         # meaningful daily expectation: using it is not an anomaly.
         meaningful = expected_day >= 0.1 and expected >= s.min_expected_frac * expected_day
@@ -492,8 +513,8 @@ class Engine:
             meaningful
             and expected > 0
             and excess >= margin
-            and actual >= expected * (1 + t.rel)
-            and excess / sigma >= t.z
+            and actual >= expected * (1 + t.rel * f)
+            and excess / sigma >= t.z * f
         )
         return {
             "actual": actual,
@@ -520,6 +541,8 @@ class Engine:
         for i in range(1, s.base_reference_nights + 1):
             d = first_run_night - timedelta(days=i)
             if d in excluded or d not in days:
+                continue
+            if self.feedback.base_from and d < self.feedback.base_from:
                 continue
             v = _night_base_w(days[d], s)
             if v is not None:
@@ -879,7 +902,12 @@ def learn_cycles(cycles: list[Cycle], threshold_w: float, now: datetime, setting
 
 
 def check_cycles(
-    cycles: list[Cycle], profile: CycleProfile, now: datetime, thresholds: Thresholds, min_confidence: float = 0.75
+    cycles: list[Cycle],
+    profile: CycleProfile,
+    now: datetime,
+    thresholds: Thresholds,
+    min_confidence: float = 0.75,
+    accept_minutes: float | None = None,
 ) -> list[Finding]:
     """A recently finished cycle much longer than normal, or one running too long."""
     findings: list[Finding] = []
@@ -904,7 +932,11 @@ def check_cycles(
             continue
         if now - c.end > timedelta(hours=24):
             continue
-        long_enough = c.minutes >= 1.5 * profile.longest_minutes and c.minutes - profile.typical_minutes >= 15
+        long_enough = (
+            c.minutes >= 1.5 * profile.longest_minutes
+            and c.minutes - profile.typical_minutes >= 15
+            and (accept_minutes is None or c.minutes > accept_minutes * 1.2)
+        )
         if long_enough and c.minutes >= profile.typical_minutes * (1 + thresholds.rel):
             findings.append(
                 Finding(

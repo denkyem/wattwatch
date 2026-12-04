@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-12-04
+
+- **It's normal**: teach a monitor from the notification, a button, the card or the `wattwatch.mark_normal` action. Day and hour alerts become more tolerant (fades out in about a month). For base load, the new level becomes normal. Long cycles up to that length become fine.
+- **Dashboard card** (`custom:wattwatch-card`), served by the integration. Shows all monitors (or a chosen list) with status, today vs normal, base load, the current cycle, what was learned, and alerts with buttons.
+- `wattwatch.mark_normal` and `wattwatch.snooze` actions on the Status sensor.
+- Status sensor attributes carry everything the card needs.
+
 ## 0.2.0 — 2026-12-04
 
 - Monitor kinds: **Total**, **Always on** and **Cycles**.

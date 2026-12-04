@@ -163,7 +163,20 @@
       },
       "test_notification": {
         "name": "Enviar notificação de teste"
+      },
+      "mark_normal": {
+        "name": "É normal (último alerta)"
       }
+    }
+  },
+  "services": {
+    "mark_normal": {
+      "name": "É normal",
+      "description": "Ensina o monitor que o último alerta era normal."
+    },
+    "snooze": {
+      "name": "Silenciar 24h",
+      "description": "Silencia as notificações do monitor durante 24 horas (os eventos continuam)."
     }
   }
 }

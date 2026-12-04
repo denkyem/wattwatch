@@ -17,11 +17,19 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     async_add_entities(
         [
+            MarkNormalButton(coordinator, "mark_normal"),
             SnoozeButton(coordinator, "snooze"),
             RefreshButton(coordinator, "refresh"),
             TestNotificationButton(coordinator, "test_notification"),
         ]
     )
+
+
+class MarkNormalButton(WattWatchEntity, ButtonEntity):
+    """Teach the monitor that the last alert was normal."""
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_mark_normal()
 
 
 class SnoozeButton(WattWatchEntity, ButtonEntity):

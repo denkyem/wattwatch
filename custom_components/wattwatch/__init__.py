@@ -2,15 +2,38 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
 
+from .const import DOMAIN
 from .coordinator import WattWatchCoordinator
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+CARD_URL = "/wattwatch_static/wattwatch-card.js"
+CARD_VERSION = "0.3.0"
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
 
 type WattWatchConfigEntry = ConfigEntry[WattWatchCoordinator]
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the dashboard card and load it in the frontend."""
+    if hass.http is not None:
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(CARD_URL, str(Path(__file__).parent / "frontend" / "wattwatch-card.js"), False)]
+        )
+    if "frontend" in hass.config.components:
+        from homeassistant.components.frontend import add_extra_js_url  # noqa: PLC0415
+
+        add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: WattWatchConfigEntry) -> bool:
@@ -37,6 +60,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: WattWatchConfigEntry) -
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     from homeassistant.helpers.storage import Store  # noqa: PLC0415
 
-    from .const import DOMAIN, STORAGE_VERSION  # noqa: PLC0415
+    from .const import STORAGE_VERSION  # noqa: PLC0415
 
     await Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()

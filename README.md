@@ -69,6 +69,45 @@ WattWatch is only as good as the statistics it reads. Prefer energy sensors that
 | Confidence | how much the monitor trusts what it learned (%) |
 | Snooze notifications 24h / Evaluate now / Send test notification | buttons |
 
+## "It's normal"
+
+Every alert can be marked as normal: from the notification (*It's normal* button), from the *It's normal (last alert)* button of the monitor, from the card, or with the `wattwatch.mark_normal` action. What the monitor learns depends on the alert:
+
+| Alert | What changes |
+|---|---|
+| Day above normal / unusual hour | The monitor becomes more tolerant for that kind of alert (+25% each time, at most 3×). This fades out over about a month if you don't mark it again. |
+| Base load going up | The new level becomes the normal one: base load is learned again from the night it started. |
+| Running too long / long cycle | Cycles up to that length are fine from now on. |
+| Stopped | The stop was intended (e.g. defrosting): nothing else changes. |
+
+## Dashboard card
+
+The integration serves its own card, so there is nothing to install. Add a card of type **WattWatch**, or in YAML:
+
+```yaml
+type: custom:wattwatch-card
+# optional:
+title: Energia
+entities:            # the monitors' Status sensors; all monitors when omitted
+  - sensor.wattwatch_casa_status
+```
+
+For each monitor the card shows:
+
+- the status and the confidence;
+- today so far against normal, with a bar whose middle mark is "normal";
+- the base load against normal;
+- for appliances, the current cycle against the typical one and the limit;
+- what the monitor learned from you;
+- the active alerts, with **It's normal** and **Snooze 24h** buttons.
+
+## Actions
+
+| Action | Target | |
+|---|---|---|
+| `wattwatch.mark_normal` | a monitor's Status sensor | the last alert was normal |
+| `wattwatch.snooze` | a monitor's Status sensor | no notifications for 24 h |
+
 ## Event
 
 Every finding fires `wattwatch_anomaly`, even when notifications are snoozed. Example:
@@ -93,7 +132,6 @@ data:
 
 ## Roadmap
 
-- v0.3: an "it's normal" button that teaches the monitor, a dashboard card.
 - v0.4: number of people at home as a factor.
 - v0.5: a panel page (like RoomMind) with all monitors, charts and settings.
 - v0.6: pause from a calendar (e.g. an all-day "Holidays" event).

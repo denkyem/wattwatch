@@ -41,6 +41,7 @@ from .const import (
     EVAL_MINUTE,
     EVENT_ANOMALY,
     HISTORY_DAYS,
+    NOTIFY_ACTION_NORMAL,
     NOTIFY_ACTION_SNOOZE,
     SNOOZE_HOURS,
     SOURCE_ENERGY_HOME,
@@ -50,8 +51,17 @@ from .const import (
     STATUS_NO_DATA,
     STATUS_PAUSED,
     STORAGE_VERSION,
+    TOLERANCE_HALF_LIFE_DAYS,
+    TOLERANCE_MAX,
+    TOLERANCE_STEP,
 )
 from .engine import (
+    DETECTOR_CYCLE_LONG,
+    DETECTOR_DAILY,
+    DETECTOR_DAILY_FINAL,
+    DETECTOR_HOUR,
+    DETECTOR_STOPPED,
+    Feedback,
     DETECTOR_RUNNING_LONG,
     KIND_CYCLES,
     CycleProfile,
@@ -162,7 +172,73 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         return Engine(
             sensitivity=self.options.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY),
             kind=self.options.get(CONF_KIND, DEFAULT_KIND),
+            feedback=self.feedback(),
         )
+
+    # ----------------------------------------------------------- feedback
+
+    def _tolerance_now(self, group: str) -> float:
+        raw = (self._state.get("feedback", {}).get("tolerance") or {}).get(group)
+        if not raw:
+            return 1.0
+        at = dt_util.parse_datetime(raw.get("at", "")) or dt_util.utcnow()
+        age = max(0.0, (dt_util.utcnow() - at).total_seconds() / 86400)
+        return 1.0 + (float(raw.get("factor", 1.0)) - 1.0) * 0.5 ** (age / TOLERANCE_HALF_LIFE_DAYS)
+
+    def feedback(self) -> Feedback:
+        fb = self._state.get("feedback", {})
+        base_from = None
+        if fb.get("base_from"):
+            try:
+                base_from = date.fromisoformat(fb["base_from"])
+            except ValueError:
+                base_from = None
+        return Feedback(
+            tolerance={g: self._tolerance_now(g) for g in (DETECTOR_DAILY, DETECTOR_HOUR)},
+            base_from=base_from,
+            cycle_accept_minutes=fb.get("cycle_accept_minutes"),
+        )
+
+    async def async_mark_normal(self, key: str | None = None) -> bool:
+        """Teach the monitor that the last (or given) alert was normal."""
+        last = self._state.get("last_alert") or {}
+        if key is None:
+            key = last.get("key")
+        if not key:
+            return False
+        detector = last.get("detector") if last.get("key") == key else key.split(":", 1)[0]
+        fb = self._state.setdefault("feedback", {})
+        now = dt_util.utcnow()
+        if detector in (DETECTOR_DAILY, DETECTOR_DAILY_FINAL, DETECTOR_HOUR):
+            group = DETECTOR_HOUR if detector == DETECTOR_HOUR else DETECTOR_DAILY
+            factor = min(TOLERANCE_MAX, self._tolerance_now(group) * TOLERANCE_STEP)
+            fb.setdefault("tolerance", {})[group] = {"factor": round(factor, 3), "at": now.isoformat()}
+        elif detector == DETECTOR_BASE_LOAD:
+            fb["base_from"] = key.split(":", 1)[1][:10]
+        elif detector in (DETECTOR_RUNNING_LONG, DETECTOR_CYCLE_LONG):
+            minutes = float(last.get("value") or 0) if last.get("key") == key else 0.0
+            if self._live_findings and self._live_findings[0].key == key:
+                minutes = max(minutes, float(self._live_findings[0].value))
+            fb["cycle_accept_minutes"] = max(float(fb.get("cycle_accept_minutes") or 0), minutes)
+        # DETECTOR_STOPPED: nothing to learn, the stop was intended
+        acknowledged: list[str] = self._state.setdefault("acknowledged", [])
+        if key not in acknowledged:
+            acknowledged.append(key)
+            self._state["acknowledged"] = acknowledged[-100:]
+        await self._store.async_save(self._state)
+        self._live_findings = [f for f in self._live_findings if f.key != key]
+        await self.async_refresh()
+        return True
+
+    def _not_acknowledged(self, findings: list[Finding]) -> list[Finding]:
+        ack = set(self._state.get("acknowledged", []))
+        return [f for f in findings if f.key not in ack]
+
+    @property
+    def current_cycle_minutes(self) -> float | None:
+        if self._run_start is None:
+            return None
+        return round((dt_util.now() - self._run_start).total_seconds() / 60, 0)
 
     # -------------------------------------------------------------- setup
 
@@ -191,8 +267,11 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
 
     @callback
     def _notification_action(self, event: Event) -> None:
-        if event.data.get("action") == f"{NOTIFY_ACTION_SNOOZE}{self.entry.entry_id}":
+        action = event.data.get("action")
+        if action == f"{NOTIFY_ACTION_SNOOZE}{self.entry.entry_id}":
             self.hass.async_create_task(self.async_snooze())
+        elif action == f"{NOTIFY_ACTION_NORMAL}{self.entry.entry_id}":
+            self.hass.async_create_task(self.async_mark_normal())
 
     async def async_snooze(self, hours: int = SNOOZE_HOURS) -> None:
         self._state["snooze_until"] = (dt_util.utcnow() + timedelta(hours=hours)).isoformat()
@@ -268,7 +347,9 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         if not self.data:
             return
         base = [f for f in (self.data.analysis.findings if self.data.analysis else [])]
-        self.data.active = base + [f for f in self._live_findings if f.key not in {b.key for b in base}]
+        self.data.active = self._not_acknowledged(
+            base + [f for f in self._live_findings if f.key not in {b.key for b in base}]
+        )
         self.data.last_alert = self._state.get("last_alert")
         if self.data.status != STATUS_PAUSED:
             self.data.status = STATUS_ANOMALY if self.data.active else (
@@ -311,6 +392,9 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         threshold = power_threshold(samples)
         cycles = find_cycles(samples, threshold, merge_gap_minutes=CYCLE_MERGE_MINUTES)
         profile = learn_cycles(cycles, threshold, now)
+        accept = self.feedback().cycle_accept_minutes
+        if accept and profile.limit_minutes:
+            profile.limit_minutes = round(max(profile.limit_minutes, accept * 1.2), 1)
         self.cycle_profile = profile
         if cycles and cycles[-1].ongoing and self._run_start is None:
             self._run_start = cycles[-1].start
@@ -318,7 +402,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         # running_long is handled live; here only finished cycles
         return [
             f
-            for f in check_cycles(cycles, profile, now, self.engine().thresholds)
+            for f in check_cycles(cycles, profile, now, self.engine().thresholds, accept_minutes=accept)
             if f.detector != DETECTOR_RUNNING_LONG
         ]
 
@@ -457,9 +541,13 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             last_alert = self._state.get("last_alert")
         await self._store.async_save(self._state)
 
+        active = self._not_acknowledged(
+            list(analysis.findings)
+            + [f for f in self._live_findings if f.key not in {a.key for a in analysis.findings}]
+        )
         if paused:
             status = STATUS_PAUSED
-        elif analysis.findings or self._live_findings:
+        elif active:
             status = STATUS_ANOMALY
         elif analysis.learning:
             status = STATUS_LEARNING
@@ -471,7 +559,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             sources=sources,
             hours_of_data=count,
             snoozed_until=self._snoozed_until(),
-            active=list(analysis.findings) + [f for f in self._live_findings if f.key not in {a.key for a in analysis.findings}],
+            active=active,
             last_alert=last_alert,
         )
 
@@ -522,22 +610,24 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             if pt
             else "WattWatch test notification. If you can see this, alerts from this monitor arrive here."
         )
-        await self._send(format_title(self.monitor_name, language), message, language)
+        await self._send(format_title(self.monitor_name, language), message, language, actions=False)
 
-    async def _send(self, title: str, message: str, language: str, critical: bool = False) -> None:
+    async def _send(
+        self, title: str, message: str, language: str, critical: bool = False, actions: bool = True
+    ) -> None:
+        pt = language.startswith("pt")
         for service in self.options.get(CONF_NOTIFY) or []:
             data: dict[str, Any] = {"title": title, "message": message}
             if service.startswith("mobile_app_"):
                 data["data"] = {
                     "tag": f"wattwatch-{self.entry.entry_id}",
                     "group": "wattwatch",
-                    "actions": [
-                        {
-                            "action": f"{NOTIFY_ACTION_SNOOZE}{self.entry.entry_id}",
-                            "title": "Silenciar 24h" if language.startswith("pt") else "Snooze 24h",
-                        }
-                    ],
                 }
+                if actions:
+                    data["data"]["actions"] = [
+                        {"action": f"{NOTIFY_ACTION_NORMAL}{self.entry.entry_id}", "title": "É normal" if pt else "It's normal"},
+                        {"action": f"{NOTIFY_ACTION_SNOOZE}{self.entry.entry_id}", "title": "Silenciar 24h" if pt else "Snooze 24h"},
+                    ]
                 if critical:
                     # Android: alarm stream, high priority. iOS: critical alert.
                     data["data"].update(

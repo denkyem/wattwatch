@@ -37,7 +37,18 @@
       },
       "test_notification": {
         "default": "mdi:bell-ring"
+      },
+      "mark_normal": {
+        "default": "mdi:check-circle-outline"
       }
+    }
+  },
+  "services": {
+    "mark_normal": {
+      "service": "mdi:check-circle-outline"
+    },
+    "snooze": {
+      "service": "mdi:bell-sleep"
     }
   }
 }

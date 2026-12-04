@@ -342,3 +342,35 @@ def test_machine_quiet_phases_stay_in_one_cycle():
     cycles = find_cycles(samples, thr, merge_gap_minutes=15)
     assert len(cycles) == 3
     assert 130 <= cycles[0].minutes <= 140
+
+
+Feedback = engine_mod.Feedback
+
+
+def test_feedback_tolerance_hides_borderline_anomaly():
+    start = date(2026, 1, 1)
+    bad = date(2026, 3, 10)
+    overrides = {(bad, h): (lambda v: v + 0.5) for h in range(8, 15)}
+    days = group_by_day(make_samples(start, 80, overrides=overrides))
+    plain = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 11, 23))
+    taught = backtest(
+        Engine(feedback=Feedback(tolerance={"daily": 3.0, "hour": 3.0})),
+        days,
+        datetime(2026, 3, 10),
+        datetime(2026, 3, 11, 23),
+    )
+    assert plain and not taught
+
+
+def test_feedback_base_from_accepts_new_level():
+    start = date(2026, 1, 1)
+    first = date(2026, 3, 1)
+    overrides = {}
+    for i in range(30):
+        for h in range(24):
+            overrides[(first + timedelta(days=i), h)] = lambda v: v + 0.12
+    days = group_by_day(make_samples(start, 80, overrides=overrides))
+    eng = Engine(feedback=Feedback(base_from=first))
+    res = eng.analyse(days, datetime(2026, 3, 25, 7))
+    assert all(f.detector != "base_load" for f in res.findings)
+    assert res.base_load_normal_w > 200

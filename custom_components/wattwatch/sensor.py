@@ -7,17 +7,22 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import WattWatchConfigEntry
-from .const import STATUSES
+from .const import CONF_KIND, DEFAULT_KIND, STATUSES
 from .entity import WattWatchEntity
+from .messages import format_message
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: WattWatchConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
+    platform = entity_platform.async_get_current_platform()
+    platform.async_register_entity_service("mark_normal", {}, "async_mark_normal")
+    platform.async_register_entity_service("snooze", {}, "async_snooze")
     async_add_entities(
         [
             StatusSensor(coordinator, "status"),
@@ -33,6 +38,12 @@ class StatusSensor(WattWatchEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATUSES
 
+    async def async_mark_normal(self) -> None:
+        await self.coordinator.async_mark_normal()
+
+    async def async_snooze(self) -> None:
+        await self.coordinator.async_snooze()
+
     @property
     def native_value(self) -> str | None:
         return self.coordinator.data.status if self.coordinator.data else None
@@ -42,8 +53,29 @@ class StatusSensor(WattWatchEntity, SensorEntity):
         data = self.coordinator.data
         if not data:
             return {}
+        a = data.analysis
+        coordinator = self.coordinator
+        fb = coordinator.feedback()
         return {
+            "wattwatch": True,
+            "monitor": coordinator.monitor_name,
+            "kind": coordinator.options.get(CONF_KIND, DEFAULT_KIND),
+            "confidence": round(a.confidence * 100) if a else None,
+            "expected_today": a.expected_today if a else None,
+            "actual_so_far": a.actual_so_far if a else None,
+            "expected_so_far": a.expected_so_far if a else None,
+            "deviation_pct": a.deviation_so_far_pct if a else None,
+            "until_hour": a.hour + 1 if a and a.hour is not None else None,
+            "base_load_w": a.base_load_w if a else None,
+            "base_load_normal_w": a.base_load_normal_w if a else None,
+            "current_cycle_minutes": coordinator.current_cycle_minutes,
+            "tolerance": {k: round(v, 2) for k, v in fb.tolerance.items() if v > 1.01},
+            "base_learned_from": fb.base_from.isoformat() if fb.base_from else None,
+            "cycle_accept_minutes": fb.cycle_accept_minutes,
             "findings": [f.as_dict() for f in data.active],
+            "messages": [
+                format_message(coordinator.monitor_name, f, self.hass.config.language or "en") for f in data.active
+            ],
             "last_alert": data.last_alert,
             "snoozed_until": data.snoozed_until.isoformat() if data.snoozed_until else None,
             "sources": data.sources,

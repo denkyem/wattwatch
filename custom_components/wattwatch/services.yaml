@@ -1,0 +1,10 @@
+mark_normal:
+  target:
+    entity:
+      integration: wattwatch
+      domain: sensor
+snooze:
+  target:
+    entity:
+      integration: wattwatch
+      domain: sensor
