@@ -11,7 +11,9 @@ from . import WattWatchConfigEntry
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: WattWatchConfigEntry) -> dict[str, Any]:
-    coordinator = entry.runtime_data
+    coordinator = getattr(entry, "runtime_data", None)
+    if coordinator is None:  # entry is (re)loading
+        return {"options": {**entry.data, **entry.options}, "status": "loading"}
     data = coordinator.data
     analysis = None
     if data and data.analysis:
