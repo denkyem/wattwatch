@@ -297,3 +297,16 @@ def test_running_too_long_detected_while_running():
     assert [f.detector for f in found] == ["running_long"]
     early = check_cycles(cycles, profile, datetime(2026, 1, 20, 6, 50), engine_mod.SENSITIVITIES["low"])
     assert early == []
+
+
+def test_new_routine_is_not_reported_every_day():
+    start = date(2026, 1, 1)
+    first = date(2026, 3, 10)
+    overrides = {}
+    for i in range(7):
+        for h in (8, 9):
+            overrides[(first + timedelta(days=i), h)] = lambda v: v + 1.5
+    days = group_by_day(make_samples(start, 80, overrides=overrides))
+    found = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 16, 23))
+    hour_days = sorted(f.day for f in found if f.detector == "hour")
+    assert len(hour_days) <= 2 and hour_days[0] == first

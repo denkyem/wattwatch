@@ -355,6 +355,26 @@ class Engine:
         triggered = excess >= margin and actual >= max(expected, 0.01) * (1 + 2 * t.rel) and excess / sigma >= t.z
         return {"actual": actual, "expected": expected, "z": excess / sigma, "triggered": triggered}
 
+    @staticmethod
+    def _recent_routine(
+        days: Days, target: date, hour: int, expected: float, actual: float, excluded: set[date], window: int = 7
+    ) -> bool:
+        """True when the same two hours were similarly high on 2+ of the last days.
+
+        A new habit (e.g. heating every morning since last week) is not an
+        anomaly: it is a routine the reference has not caught up with yet.
+        """
+        level = expected + 0.5 * (actual - expected)
+        similar = 0
+        for i in range(1, window + 1):
+            d = target - timedelta(days=i)
+            slots = days.get(d)
+            if d in excluded or not slots or slots[hour] is None or slots[hour - 1] is None:
+                continue
+            if slots[hour] + slots[hour - 1] >= level:
+                similar += 1
+        return similar >= 2
+
     # --- always on: stopped -------------------------------------------------
 
     @staticmethod
@@ -571,6 +591,14 @@ class Engine:
                 and now_h["triggered"]
                 and prev_h["triggered"]
                 and not already_daily
+                and not self._recent_routine(
+                    view,
+                    today,
+                    last_hour,
+                    now_h["expected"] + prev_h["expected"],
+                    now_h["actual"] + prev_h["actual"],
+                    excluded,
+                )
                 and result.daily_confidence >= s.min_confidence
                 and today not in excluded
             ):
