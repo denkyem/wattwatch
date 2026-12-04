@@ -1,0 +1,80 @@
+# WattWatch
+
+WattWatch learns how much energy your home (or any device) normally uses and tells you when something is clearly out of the ordinary. It's a little like RoomMind, but for consumption: you pick what to watch, it learns the pattern, and it only alerts once it trusts the data.
+
+It learns from the **long-term statistics Home Assistant already keeps**. If you have history, it is confident on day one. New sensors go through a learning period, and the *Confidence* sensor shows how far along it is.
+
+## What it detects (v0.1)
+
+| Detector | Example |
+|---|---|
+| **Day above normal** | By 15h today the home has used 9 kWh, when 5 kWh is normal by that hour on a weekday. Checked every hour. The previous full day is checked again the next morning, to catch late evening anomalies. |
+| **Base load going up** | At night (01h–06h) the home has drawn 260 W for 3 nights in a row, when 140 W is normal. Something new is always on, or an appliance is faulty. |
+
+### Few, trustworthy alerts
+
+An alert is only sent when **all** of these hold:
+
+- enough data has been learned (confidence ≥ 75%);
+- the deviation is large in **relative** terms, in **absolute** terms (kWh / W) and **statistically** (robust z-score against the spread of the normal days);
+- it persists (two consecutive hours for the daily check, several nights for the base load);
+- it hasn't been reported already (once per day; base load at most once every 14 days).
+
+How it learns:
+
+- Weekdays and weekends are learned separately.
+- It uses medians instead of averages, so one odd day does not distort what counts as normal.
+- Recent weeks weigh more than older ones (half-life of 14 days), so it follows the seasons.
+
+## Setting it up
+
+*Settings → Devices & services → Add integration → WattWatch*. Every thing you watch is a *monitor*.
+
+- **Home consumption (from the Energy dashboard)**: calculated as grid import + solar − export (+ battery discharge − charge), straight from your Energy dashboard configuration. It follows any change you make there.
+- **Devices or energy sensors**: pick devices from your Energy dashboard and/or any energy sensor with long-term statistics. If you pick several, they are added up.
+
+For each monitor you can set:
+
+- **Discount**: known loads that are subtracted before the analysis. For example, discount an EV charger so that charging the car at night is not reported. The charger can have its own monitor.
+- **Notifications** (optional): any `notify` service. On phones (`mobile_app_*`) the notification has a *Snooze 24h* button.
+- **Pause entity** (optional): for example a holiday or guests switch. While it is on, nothing is reported, and those days are not used for learning.
+- **Sensitivity**: *Low* (the default) gives few, trustworthy alerts; *Normal* and *High* give more.
+
+## Entities per monitor
+
+| Entity | |
+|---|---|
+| Status | `learning`, `monitoring`, `anomaly`, `paused`, `no_data` |
+| Anomaly | binary sensor (problem), with the findings and their messages |
+| Expected today | normal full-day consumption for today |
+| Deviation today | consumption so far vs normal so far (%) |
+| Base load | last night's base load (W), with the normal value as an attribute |
+| Confidence | how much the monitor trusts what it learned (%) |
+| Snooze notifications 24h / Evaluate now | buttons |
+
+## Event
+
+Every finding fires `wattwatch_anomaly`, even when notifications are snoozed. Example:
+
+```yaml
+event_type: wattwatch_anomaly
+data:
+  monitor: Home
+  detector: daily            # daily | daily_final | base_load
+  day: "2026-12-04"
+  value: 9.1
+  expected: 5.2
+  unit: kWh
+  deviation_pct: 75
+  message: "Today's consumption is above normal: ..."
+  snoozed: false
+```
+
+## Diagnostics
+
+*Download diagnostics* on a monitor includes a **30-day back-test**. It lists which alerts the current settings would have sent in the last 30 days, which is handy to judge the sensitivity.
+
+## Roadmap
+
+- v0.2: unusual hour (e.g. a peak at 4am), appliances by cycles (longer or bigger cycles, on for too long), duty cycle of always-on devices (fridge, freezer).
+- v0.3: outdoor temperature as a factor for heating and cooling, an "it's normal" button that teaches the monitor, a dashboard card.

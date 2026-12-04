@@ -1,0 +1,37 @@
+"""Diagnostics: settings, current analysis and a 30-day back-test."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+
+from . import WattWatchConfigEntry
+
+
+async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: WattWatchConfigEntry) -> dict[str, Any]:
+    coordinator = entry.runtime_data
+    data = coordinator.data
+    analysis = None
+    if data and data.analysis:
+        analysis = asdict(data.analysis)
+        analysis["now"] = data.analysis.now.isoformat()
+        analysis["findings"] = [f.as_dict() for f in data.analysis.findings]
+    try:
+        backtest = await coordinator.async_backtest(30)
+    except Exception as err:  # noqa: BLE001
+        backtest = f"failed: {err}"
+    daily_totals = {
+        d.isoformat(): round(sum(v for v in slots if v is not None), 2)
+        for d, slots in sorted(coordinator.days.items())
+    }
+    return {
+        "options": {**entry.data, **entry.options},
+        "status": data.status if data else None,
+        "sources": data.sources if data else None,
+        "hours_of_data": data.hours_of_data if data else None,
+        "analysis": analysis,
+        "backtest_30_days": backtest,
+        "daily_totals": daily_totals,
+    }

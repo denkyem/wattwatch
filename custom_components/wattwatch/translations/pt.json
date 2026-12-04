@@ -1,0 +1,143 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "WattWatch",
+        "description": "O que queres vigiar?",
+        "menu_options": {
+          "energy_home": "Consumo da casa (do painel de Energia)",
+          "entities": "Aparelhos ou sensores de energia"
+        }
+      },
+      "energy_home": {
+        "title": "Consumo da casa",
+        "description": "O consumo da casa é calculado a partir do painel de Energia: rede + solar - injeção (+ baterias). Acompanha as mudanças que fizeres lá.",
+        "data": {
+          "name": "Nome",
+          "exclude_dashboard_devices": "Descontar aparelhos do painel de Energia",
+          "exclude_entities": "Descontar outros sensores de energia",
+          "notify_services": "Enviar notificações para (opcional)",
+          "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
+          "sensitivity": "Sensibilidade"
+        },
+        "data_description": {
+          "exclude_dashboard_devices": "Cargas conhecidas que são subtraídas antes da análise, por exemplo o carregador do carro, para que carregar à noite não seja reportado.",
+          "exclude_entities": "O mesmo, para sensores que não estão no painel de Energia.",
+          "notify_services": "Os eventos (wattwatch_anomaly) são sempre disparados; as notificações são opcionais. Nos telemóveis aparece um botão 'Silenciar 24h'.",
+          "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
+          "sensitivity": "Baixa dá poucos alertas, mas certeiros."
+        }
+      },
+      "entities": {
+        "title": "Aparelhos ou sensores",
+        "data": {
+          "name": "Nome",
+          "dashboard_devices": "Aparelhos do painel de Energia",
+          "energy_entities": "Outros sensores de energia",
+          "exclude_dashboard_devices": "Descontar aparelhos do painel de Energia",
+          "exclude_entities": "Descontar outros sensores de energia",
+          "notify_services": "Enviar notificações para (opcional)",
+          "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
+          "sensitivity": "Sensibilidade"
+        },
+        "data_description": {
+          "dashboard_devices": "Consumos a vigiar. Se escolheres vários, são somados.",
+          "energy_entities": "Qualquer sensor de energia com estatísticas de longo prazo.",
+          "exclude_dashboard_devices": "Cargas conhecidas que são subtraídas antes da análise, por exemplo o carregador do carro, para que carregar à noite não seja reportado.",
+          "exclude_entities": "O mesmo, para sensores que não estão no painel de Energia.",
+          "notify_services": "Os eventos (wattwatch_anomaly) são sempre disparados; as notificações são opcionais. Nos telemóveis aparece um botão 'Silenciar 24h'.",
+          "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
+          "sensitivity": "Baixa dá poucos alertas, mas certeiros."
+        }
+      }
+    },
+    "error": {
+      "no_source": "Escolhe pelo menos um consumo para vigiar.",
+      "source_and_exclude": "O mesmo sensor não pode ser vigiado e descontado.",
+      "no_name": "Dá um nome ao monitor."
+    },
+    "abort": {
+      "already_configured": "Este consumo já está a ser vigiado.",
+      "no_energy_dashboard": "O painel de Energia ainda não está configurado."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WattWatch",
+        "data": {
+          "name": "Nome",
+          "dashboard_devices": "Aparelhos do painel de Energia",
+          "energy_entities": "Outros sensores de energia",
+          "exclude_dashboard_devices": "Descontar aparelhos do painel de Energia",
+          "exclude_entities": "Descontar outros sensores de energia",
+          "notify_services": "Enviar notificações para (opcional)",
+          "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
+          "sensitivity": "Sensibilidade"
+        },
+        "data_description": {
+          "dashboard_devices": "Consumos a vigiar. Se escolheres vários, são somados.",
+          "energy_entities": "Qualquer sensor de energia com estatísticas de longo prazo.",
+          "exclude_dashboard_devices": "Cargas conhecidas que são subtraídas antes da análise, por exemplo o carregador do carro, para que carregar à noite não seja reportado.",
+          "exclude_entities": "O mesmo, para sensores que não estão no painel de Energia.",
+          "notify_services": "Os eventos (wattwatch_anomaly) são sempre disparados; as notificações são opcionais. Nos telemóveis aparece um botão 'Silenciar 24h'.",
+          "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
+          "sensitivity": "Baixa dá poucos alertas, mas certeiros."
+        }
+      }
+    },
+    "error": {
+      "no_source": "Escolhe pelo menos um consumo para vigiar.",
+      "source_and_exclude": "O mesmo sensor não pode ser vigiado e descontado.",
+      "no_name": "Dá um nome ao monitor."
+    }
+  },
+  "selector": {
+    "sensitivity": {
+      "options": {
+        "low": "Baixa (poucos alertas, certeiros)",
+        "normal": "Normal",
+        "high": "Alta (mais alertas)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Estado",
+        "state": {
+          "learning": "A aprender",
+          "monitoring": "A vigiar",
+          "anomaly": "Anomalia",
+          "paused": "Em pausa",
+          "no_data": "Sem dados"
+        }
+      },
+      "expected_today": {
+        "name": "Esperado hoje"
+      },
+      "deviation_today": {
+        "name": "Desvio hoje"
+      },
+      "base_load": {
+        "name": "Consumo de base"
+      },
+      "confidence": {
+        "name": "Confiança"
+      }
+    },
+    "binary_sensor": {
+      "anomaly": {
+        "name": "Anomalia"
+      }
+    },
+    "button": {
+      "snooze": {
+        "name": "Silenciar notificações 24h"
+      },
+      "refresh": {
+        "name": "Avaliar agora"
+      }
+    }
+  }
+}

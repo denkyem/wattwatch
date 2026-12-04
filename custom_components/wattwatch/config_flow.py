@@ -1,0 +1,191 @@
+"""Config flow for WattWatch."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import selector
+
+from .const import (
+    CONF_ENERGY_ENTITIES,
+    CONF_EXCLUDE_ENTITIES,
+    CONF_NAME,
+    CONF_NOTIFY,
+    CONF_PAUSE_ENTITY,
+    CONF_SENSITIVITY,
+    CONF_SOURCE,
+    DEFAULT_SENSITIVITY,
+    DOMAIN,
+    SENSITIVITY_OPTIONS,
+    SOURCE_ENERGY_HOME,
+    SOURCE_ENTITIES,
+)
+from .coordinator import async_energy_prefs
+
+# Form-only fields: Energy dashboard devices are offered in their own list
+# and merged with the free entity picks when saved.
+F_DASH_SOURCES = "dashboard_devices"
+F_DASH_EXCLUDE = "exclude_dashboard_devices"
+
+
+async def _dashboard_devices(hass: HomeAssistant) -> dict[str, str]:
+    """stat id -> label for the devices in the Energy dashboard."""
+    prefs = await async_energy_prefs(hass) or {}
+    out: dict[str, str] = {}
+    for dev in prefs.get("device_consumption") or []:
+        stat_id = dev.get("stat_consumption")
+        if not stat_id:
+            continue
+        state = hass.states.get(stat_id)
+        label = dev.get("name") or (state.name if state else None) or stat_id
+        out[stat_id] = f"{label} ({stat_id})"
+    return dict(sorted(out.items(), key=lambda kv: kv[1].lower()))
+
+
+def _notify_services(hass: HomeAssistant) -> list[str]:
+    services = hass.services.async_services_for_domain("notify")
+    return sorted(s for s in services if s != "send_message")
+
+
+def _split(values: list[str], dashboard: dict[str, str]) -> tuple[list[str], list[str]]:
+    dash = [v for v in values if v in dashboard]
+    other = [v for v in values if v not in dashboard]
+    return dash, other
+
+
+def _schema(hass: HomeAssistant, source: str, dashboard: dict[str, str], current: dict[str, Any]) -> vol.Schema:
+    dash_options = [selector.SelectOptionDict(value=k, label=v) for k, v in dashboard.items()]
+    energy_entity = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="sensor", device_class="energy", multiple=True)
+    )
+    dash_select = selector.SelectSelector(
+        selector.SelectSelectorConfig(options=dash_options, multiple=True, mode=selector.SelectSelectorMode.DROPDOWN)
+    )
+    src_dash, src_other = _split(current.get(CONF_ENERGY_ENTITIES) or [], dashboard)
+    exc_dash, exc_other = _split(current.get(CONF_EXCLUDE_ENTITIES) or [], dashboard)
+
+    fields: dict[Any, Any] = {
+        vol.Required(CONF_NAME, default=current.get(CONF_NAME, "")): selector.TextSelector(),
+    }
+    if source == SOURCE_ENTITIES:
+        if dash_options:
+            fields[vol.Optional(F_DASH_SOURCES, default=src_dash)] = dash_select
+        fields[vol.Optional(CONF_ENERGY_ENTITIES, default=src_other)] = energy_entity
+    if dash_options:
+        fields[vol.Optional(F_DASH_EXCLUDE, default=exc_dash)] = dash_select
+    fields[vol.Optional(CONF_EXCLUDE_ENTITIES, default=exc_other)] = energy_entity
+    fields[vol.Optional(CONF_NOTIFY, default=current.get(CONF_NOTIFY) or [])] = selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=_notify_services(hass), multiple=True, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN
+        )
+    )
+    pause_key = (
+        vol.Optional(CONF_PAUSE_ENTITY, description={"suggested_value": current.get(CONF_PAUSE_ENTITY)})
+    )
+    fields[pause_key] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain=["input_boolean", "binary_sensor", "switch"])
+    )
+    fields[vol.Required(CONF_SENSITIVITY, default=current.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY))] = (
+        selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=SENSITIVITY_OPTIONS, translation_key="sensitivity", mode=selector.SelectSelectorMode.LIST
+            )
+        )
+    )
+    return vol.Schema(fields)
+
+
+def _clean(source: str, user_input: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Merge the form lists into the stored config. Returns (data, error)."""
+    data = {
+        CONF_SOURCE: source,
+        CONF_NAME: user_input[CONF_NAME].strip(),
+        CONF_EXCLUDE_ENTITIES: sorted(
+            set(user_input.get(F_DASH_EXCLUDE) or []) | set(user_input.get(CONF_EXCLUDE_ENTITIES) or [])
+        ),
+        CONF_NOTIFY: user_input.get(CONF_NOTIFY) or [],
+        CONF_SENSITIVITY: user_input.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY),
+    }
+    if user_input.get(CONF_PAUSE_ENTITY):
+        data[CONF_PAUSE_ENTITY] = user_input[CONF_PAUSE_ENTITY]
+    if source == SOURCE_ENTITIES:
+        data[CONF_ENERGY_ENTITIES] = sorted(
+            set(user_input.get(F_DASH_SOURCES) or []) | set(user_input.get(CONF_ENERGY_ENTITIES) or [])
+        )
+        if not data[CONF_ENERGY_ENTITIES]:
+            return data, "no_source"
+        if set(data[CONF_ENERGY_ENTITIES]) & set(data[CONF_EXCLUDE_ENTITIES]):
+            return data, "source_and_exclude"
+    if not data[CONF_NAME]:
+        return data, "no_name"
+    return data, None
+
+
+class WattWatchConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Create a monitor."""
+
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="user", menu_options=[SOURCE_ENERGY_HOME, SOURCE_ENTITIES])
+
+    async def async_step_energy_home(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._step(SOURCE_ENERGY_HOME, user_input)
+
+    async def async_step_entities(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._step(SOURCE_ENTITIES, user_input)
+
+    async def _step(self, source: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        dashboard = await _dashboard_devices(self.hass)
+        errors: dict[str, str] = {}
+        if source == SOURCE_ENERGY_HOME and not dashboard and not (await async_energy_prefs(self.hass) or {}).get(
+            "energy_sources"
+        ):
+            return self.async_abort(reason="no_energy_dashboard")
+        current: dict[str, Any] = {CONF_NAME: "Home" if source == SOURCE_ENERGY_HOME else ""}
+        if self.hass.config.language and self.hass.config.language.startswith("pt") and source == SOURCE_ENERGY_HOME:
+            current[CONF_NAME] = "Casa"
+        if user_input is not None:
+            data, error = _clean(source, user_input)
+            if error:
+                errors["base"] = error
+                current = data
+            else:
+                unique = SOURCE_ENERGY_HOME if source == SOURCE_ENERGY_HOME else "+".join(data[CONF_ENERGY_ENTITIES])
+                await self.async_set_unique_id(unique)
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(title=data[CONF_NAME], data=data)
+        return self.async_show_form(
+            step_id=source, data_schema=_schema(self.hass, source, dashboard, current), errors=errors
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return WattWatchOptionsFlow()
+
+
+class WattWatchOptionsFlow(OptionsFlow):
+    """Change a monitor."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        current = {**self.config_entry.data, **self.config_entry.options}
+        source = current.get(CONF_SOURCE, SOURCE_ENTITIES)
+        dashboard = await _dashboard_devices(self.hass)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data, error = _clean(source, user_input)
+            if error:
+                errors["base"] = error
+                current = data
+            else:
+                if data[CONF_NAME] != self.config_entry.title:
+                    self.hass.config_entries.async_update_entry(self.config_entry, title=data[CONF_NAME])
+                return self.async_create_entry(data=data)
+        return self.async_show_form(
+            step_id="init", data_schema=_schema(self.hass, source, dashboard, current), errors=errors
+        )

@@ -1,0 +1,99 @@
+"""Integration tests with a real recorder."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+import random
+
+import pytest
+
+from homeassistant.components.recorder.models import StatisticMeanType, StatisticData, StatisticMetaData
+from homeassistant.components.recorder.statistics import async_import_statistics
+from homeassistant.config_entries import SOURCE_USER
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import EnergyConverter
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
+
+from custom_components.wattwatch.const import DOMAIN
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(recorder_mock, enable_custom_integrations):
+    yield
+
+
+PROFILE = [0.15, 0.12, 0.12, 0.12, 0.12, 0.13, 0.2, 0.5, 0.6, 0.4, 0.3, 0.3,
+           0.5, 0.4, 0.3, 0.3, 0.4, 0.6, 0.9, 1.0, 0.8, 0.6, 0.4, 0.2]
+
+
+async def _import(hass: HomeAssistant, stat_id: str, days: int, extra=None) -> None:
+    rnd = random.Random(3)
+    end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    start = end - timedelta(days=days)
+    rows, total, t = [], 0.0, start
+    while t < end:
+        local = dt_util.as_local(t)
+        kwh = PROFILE[local.hour] * (1 + rnd.uniform(-0.1, 0.1))
+        if extra:
+            kwh = extra(t, kwh)
+        total += kwh
+        rows.append(StatisticData(start=t, state=total, sum=total))
+        t += timedelta(hours=1)
+    meta = StatisticMetaData(
+        has_sum=True,
+        mean_type=StatisticMeanType.NONE,
+        name=None,
+        source="recorder",
+        statistic_id=stat_id,
+        unit_of_measurement="kWh",
+        unit_class=EnergyConverter.UNIT_CLASS,
+    )
+    async_import_statistics(hass, meta, rows)
+    await async_wait_recording_done(hass)
+
+
+async def test_config_flow_entities(recorder_mock, hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "entities"})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"name": "Duplex", "energy_entities": [], "exclude_entities": [], "sensitivity": "low"},
+    )
+    assert result["errors"] == {"base": "no_source"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"name": "Duplex", "energy_entities": ["sensor.duplex_energy"], "sensitivity": "low"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["energy_entities"] == ["sensor.duplex_energy"]
+
+
+async def test_monitor_learns_and_reports(recorder_mock, hass: HomeAssistant) -> None:
+    await _import(hass, "sensor.house_energy", 50)
+    events = []
+    hass.bus.async_listen("wattwatch_anomaly", lambda e: events.append(e))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Casa",
+        data={"source": "entities", "name": "Casa", "energy_entities": ["sensor.house_energy"], "sensitivity": "low"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    states = {s.entity_id: s for s in hass.states.async_all() if "casa" in s.entity_id}
+    status = next(s for e, s in states.items() if e.startswith("sensor.") and e.endswith("estado") or e.endswith("status"))
+    assert status.state in ("monitoring", "learning")
+    assert status.attributes["hours_of_data"] > 1000
+    conf = next(s for e, s in states.items() if "confidence" in e or "confianca" in e)
+    assert float(conf.state) == 100
+    base = next(s for e, s in states.items() if "base" in e)
+    assert 100 < float(base.state) < 160
+    anomaly = next(s for e, s in states.items() if e.startswith("binary_sensor."))
+    assert anomaly.state == "off"
+    assert events == []

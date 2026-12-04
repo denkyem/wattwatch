@@ -1,0 +1,143 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "WattWatch",
+        "description": "What do you want to watch?",
+        "menu_options": {
+          "energy_home": "Home consumption (from the Energy dashboard)",
+          "entities": "Devices or energy sensors"
+        }
+      },
+      "energy_home": {
+        "title": "Home consumption",
+        "description": "Home consumption is calculated from the Energy dashboard: grid import + solar - export (+ batteries). It follows any change you make there.",
+        "data": {
+          "name": "Name",
+          "exclude_dashboard_devices": "Discount devices from the Energy dashboard",
+          "exclude_entities": "Discount other energy sensors",
+          "notify_services": "Send notifications to (optional)",
+          "pause_entity": "Pause while this entity is on (optional)",
+          "sensitivity": "Sensitivity"
+        },
+        "data_description": {
+          "exclude_dashboard_devices": "Known loads that are subtracted before the analysis, e.g. an EV charger, so charging at night is not reported.",
+          "exclude_entities": "Same as above, for sensors that are not in the Energy dashboard.",
+          "notify_services": "Events (wattwatch_anomaly) are always fired; notifications are optional. Phones get a 'Snooze 24h' button.",
+          "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
+          "sensitivity": "Low gives few, trustworthy alerts."
+        }
+      },
+      "entities": {
+        "title": "Devices or sensors",
+        "data": {
+          "name": "Name",
+          "dashboard_devices": "Devices from the Energy dashboard",
+          "energy_entities": "Other energy sensors",
+          "exclude_dashboard_devices": "Discount devices from the Energy dashboard",
+          "exclude_entities": "Discount other energy sensors",
+          "notify_services": "Send notifications to (optional)",
+          "pause_entity": "Pause while this entity is on (optional)",
+          "sensitivity": "Sensitivity"
+        },
+        "data_description": {
+          "dashboard_devices": "Consumption to watch. Several are added up.",
+          "energy_entities": "Any energy sensor with long-term statistics.",
+          "exclude_dashboard_devices": "Known loads that are subtracted before the analysis, e.g. an EV charger, so charging at night is not reported.",
+          "exclude_entities": "Same as above, for sensors that are not in the Energy dashboard.",
+          "notify_services": "Events (wattwatch_anomaly) are always fired; notifications are optional. Phones get a 'Snooze 24h' button.",
+          "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
+          "sensitivity": "Low gives few, trustworthy alerts."
+        }
+      }
+    },
+    "error": {
+      "no_source": "Choose at least one consumption to watch.",
+      "source_and_exclude": "The same sensor cannot be watched and discounted.",
+      "no_name": "Give the monitor a name."
+    },
+    "abort": {
+      "already_configured": "This consumption is already being watched.",
+      "no_energy_dashboard": "The Energy dashboard is not configured yet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WattWatch",
+        "data": {
+          "name": "Name",
+          "dashboard_devices": "Devices from the Energy dashboard",
+          "energy_entities": "Other energy sensors",
+          "exclude_dashboard_devices": "Discount devices from the Energy dashboard",
+          "exclude_entities": "Discount other energy sensors",
+          "notify_services": "Send notifications to (optional)",
+          "pause_entity": "Pause while this entity is on (optional)",
+          "sensitivity": "Sensitivity"
+        },
+        "data_description": {
+          "dashboard_devices": "Consumption to watch. Several are added up.",
+          "energy_entities": "Any energy sensor with long-term statistics.",
+          "exclude_dashboard_devices": "Known loads that are subtracted before the analysis, e.g. an EV charger, so charging at night is not reported.",
+          "exclude_entities": "Same as above, for sensors that are not in the Energy dashboard.",
+          "notify_services": "Events (wattwatch_anomaly) are always fired; notifications are optional. Phones get a 'Snooze 24h' button.",
+          "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
+          "sensitivity": "Low gives few, trustworthy alerts."
+        }
+      }
+    },
+    "error": {
+      "no_source": "Choose at least one consumption to watch.",
+      "source_and_exclude": "The same sensor cannot be watched and discounted.",
+      "no_name": "Give the monitor a name."
+    }
+  },
+  "selector": {
+    "sensitivity": {
+      "options": {
+        "low": "Low (few, trustworthy alerts)",
+        "normal": "Normal",
+        "high": "High (more alerts)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "learning": "Learning",
+          "monitoring": "Monitoring",
+          "anomaly": "Anomaly",
+          "paused": "Paused",
+          "no_data": "No data"
+        }
+      },
+      "expected_today": {
+        "name": "Expected today"
+      },
+      "deviation_today": {
+        "name": "Deviation today"
+      },
+      "base_load": {
+        "name": "Base load"
+      },
+      "confidence": {
+        "name": "Confidence"
+      }
+    },
+    "binary_sensor": {
+      "anomaly": {
+        "name": "Anomaly"
+      }
+    },
+    "button": {
+      "snooze": {
+        "name": "Snooze notifications 24h"
+      },
+      "refresh": {
+        "name": "Evaluate now"
+      }
+    }
+  }
+}
