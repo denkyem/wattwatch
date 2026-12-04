@@ -16,7 +16,7 @@ from .coordinator import WattWatchCoordinator
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = "/wattwatch_static/wattwatch-card.js"
-CARD_VERSION = "0.3.0"
+CARD_VERSION = "0.3.1"
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
 

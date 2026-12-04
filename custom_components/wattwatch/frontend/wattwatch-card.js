@@ -1,34 +1,46 @@
-/* WattWatch card — shows every WattWatch monitor (or the ones you list). */
-const WW_VERSION = "0.3.0";
+/* WattWatch card: one verdict line, active alerts, then one compact row per monitor. */
+const WW_VERSION = "0.3.1";
 
 const T = {
   en: {
-    title: "WattWatch",
-    learning: "Learning", monitoring: "Watching", anomaly: "Anomaly", paused: "Paused", no_data: "No data",
-    confidence: "confidence", today: "Today until {h}h", normal: "normal", base: "Base load (night)",
-    cycle_now: "Running for {m} min", cycle_idle: "Off", typical: "typical cycle {m} min",
-    limit: "warns after {m} min", normal_btn: "It's normal", snooze_btn: "Snooze 24h", snoozed: "Snoozed until {t}",
-    none: "No WattWatch monitors yet. Add one in Settings → Devices & services.",
-    learned: "Learned:", tol: "more tolerant", base_from: "base load since {d}", accept: "cycles up to {m} min are fine",
+    all_ok: "All normal",
+    attention: { one: "1 thing out of the ordinary", other: "{n} things out of the ordinary" },
+    learning_all: "Still learning",
+    monitors: { one: "1 monitor", other: "{n} monitors" },
+    learning: "learning {p}%", paused: "paused", no_data: "no data",
+    off: "off", running: "on for {m} min", of_typical: "typical {m}",
+    normal_btn: "It's normal", snooze_btn: "Snooze 24h", snoozed: "snoozed",
+    none: "No monitors yet. Add one in Settings → Devices & services → WattWatch.",
+    tip_today: "Today until {h}h: {a} kWh, normal {e} kWh", tip_base: "Base load {b} W, normal {n} W",
+    tip_cycle: "Typical cycle {t} min, warns after {l} min",
   },
   pt: {
-    title: "WattWatch",
-    learning: "A aprender", monitoring: "A vigiar", anomaly: "Anomalia", paused: "Em pausa", no_data: "Sem dados",
-    confidence: "confiança", today: "Hoje até às {h}h", normal: "normal", base: "Consumo de base (noite)",
-    cycle_now: "Ligado há {m} min", cycle_idle: "Desligado", typical: "ciclo típico {m} min",
-    limit: "avisa ao fim de {m} min", normal_btn: "É normal", snooze_btn: "Silenciar 24h", snoozed: "Silenciado até às {t}",
-    none: "Ainda não há monitores WattWatch. Adiciona um em Definições → Dispositivos e serviços.",
-    learned: "Aprendido:", tol: "mais tolerante", base_from: "consumo de base desde {d}", accept: "ciclos até {m} min são normais",
+    all_ok: "Tudo normal",
+    attention: { one: "1 coisa fora do normal", other: "{n} coisas fora do normal" },
+    learning_all: "Ainda a aprender",
+    monitors: { one: "1 monitor", other: "{n} monitores" },
+    learning: "a aprender {p}%", paused: "em pausa", no_data: "sem dados",
+    off: "desligado", running: "ligado há {m} min", of_typical: "típico {m}",
+    normal_btn: "É normal", snooze_btn: "Silenciar 24h", snoozed: "silenciado",
+    none: "Ainda não há monitores. Adiciona um em Definições → Dispositivos e serviços → WattWatch.",
+    tip_today: "Hoje até às {h}h: {a} kWh, normal {e} kWh", tip_base: "Consumo de base {b} W, normal {n} W",
+    tip_cycle: "Ciclo típico {t} min, avisa ao fim de {l} min",
   },
 };
 
-const STATUS_COLOR = {
-  learning: "var(--info-color, #039be5)",
-  monitoring: "var(--success-color, #43a047)",
-  anomaly: "var(--error-color, #db4437)",
-  paused: "var(--disabled-text-color, #9e9e9e)",
-  no_data: "var(--warning-color, #ffa600)",
-};
+function iconFor(a) {
+  const n = String(a.monitor || "").toLowerCase();
+  if (a.kind === "total") return /duplex|apart|flat|sót|sot/.test(n) ? "mdi:home-city-outline" : "mdi:home-lightning-bolt-outline";
+  if (/arca|freez|congel/.test(n)) return "mdi:fridge-industrial-outline";
+  if (/frig|fridge/.test(n)) return "mdi:fridge-outline";
+  if (/termo|boiler|water|cilindro/.test(n)) return "mdi:water-boiler";
+  if (/loi[cç]a|dish/.test(n)) return "mdi:dishwasher";
+  if (/roupa|wash|lavar/.test(n)) return "mdi:washing-machine";
+  if (/aquec|heat|radi/.test(n)) return "mdi:radiator";
+  if (/forno|oven/.test(n)) return "mdi:stove";
+  if (a.kind === "always_on") return "mdi:power-plug-outline";
+  return "mdi:sine-wave";
+}
 
 class WattWatchCard extends HTMLElement {
   setConfig(config) {
@@ -41,22 +53,28 @@ class WattWatchCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 1 + 3 * this._monitors().length;
+    return 2 + Math.ceil(this._monitors().length / 2);
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 6 };
   }
 
   set hass(hass) {
     this._hass = hass;
-    const sig = this._monitors()
-      .map((id) => hass.states[id] && hass.states[id].last_updated)
-      .join("|") + hass.language;
+    const sig = this._monitors().map((id) => hass.states[id] && hass.states[id].last_updated).join("|") + hass.language;
     if (sig === this._sig) return;
     this._sig = sig;
     this._render();
   }
 
+  _lang() {
+    return (this._hass && this._hass.language || "en").startsWith("pt") ? "pt" : "en";
+  }
+
   _t(key, vars = {}) {
-    const lang = (this._hass && this._hass.language || "en").startsWith("pt") ? "pt" : "en";
-    let s = (T[lang][key] || T.en[key] || key);
+    let s = T[this._lang()][key] ?? T.en[key] ?? key;
+    if (typeof s === "object") s = vars.n === 1 ? s.one : s.other;
     for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
     return s;
   }
@@ -66,10 +84,10 @@ class WattWatchCard extends HTMLElement {
     if (Array.isArray(this._config.entities) && this._config.entities.length) {
       return this._config.entities.filter((id) => this._hass.states[id]);
     }
+    const order = { total: 0, always_on: 1, cycles: 2 };
     return Object.keys(this._hass.states)
       .filter((id) => id.startsWith("sensor.") && this._hass.states[id].attributes.wattwatch === true)
       .sort((a, b) => {
-        const order = { total: 0, always_on: 1, cycles: 2 };
         const sa = this._hass.states[a].attributes, sb = this._hass.states[b].attributes;
         return (order[sa.kind] ?? 3) - (order[sb.kind] ?? 3) || String(sa.monitor).localeCompare(String(sb.monitor));
       });
@@ -84,99 +102,169 @@ class WattWatchCard extends HTMLElement {
     return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
 
-  _monitorHtml(id) {
+  /* Bar: normal sits at 40% of the track, so above-normal has room to show. */
+  _bar(ratio, tone) {
+    const w = Math.max(2, Math.min(100, ratio * 40));
+    return `<div class="track"><div class="fill ${tone}" style="width:${w}%"></div><div class="tick"></div></div>`;
+  }
+
+  _row(id) {
     const st = this._hass.states[id];
     const a = st.attributes;
     const status = st.state;
-    const color = STATUS_COLOR[status] || STATUS_COLOR.no_data;
-    let body = "";
+    const alert = status === "anomaly";
+    let bar = "";
+    let value = "";
+    const tip = [];
 
-    if (a.kind !== "cycles" && a.actual_so_far !== null && a.actual_so_far !== undefined && a.until_hour) {
-      const exp = a.expected_so_far || 0;
-      const ratio = exp > 0 ? a.actual_so_far / exp : 0;
-      const width = Math.min(100, (ratio / 2) * 100);
-      const barColor = ratio > 1.5 ? "var(--error-color, #db4437)" : ratio > 1.15 ? "var(--warning-color, #ffa600)" : "var(--success-color, #43a047)";
-      body += `
-        <div class="line"><span>${this._t("today", { h: a.until_hour })}</span>
-          <span><b>${this._num(a.actual_so_far)} kWh</b> · ${this._t("normal")} ${this._num(exp)}</span></div>
-        <div class="bar"><div class="fill" style="width:${width}%;background:${barColor}"></div><div class="mark"></div></div>`;
-    }
-    if (a.kind !== "cycles" && a.base_load_w !== null && a.base_load_w !== undefined) {
-      body += `<div class="line"><span>${this._t("base")}</span>
-        <span><b>${this._num(a.base_load_w, 0)} W</b> · ${this._t("normal")} ${this._num(a.base_load_normal_w, 0)} W</span></div>`;
-    }
     if (a.kind === "cycles") {
       const now = a.current_cycle_minutes;
-      const left = now !== null && now !== undefined ? this._t("cycle_now", { m: this._num(now, 0) }) : this._t("cycle_idle");
-      const right = [
-        a.cycle_typical_minutes ? this._t("typical", { m: this._num(a.cycle_typical_minutes, 0) }) : null,
-        a.cycle_limit_minutes ? this._t("limit", { m: this._num(a.cycle_limit_minutes, 0) }) : null,
-      ].filter(Boolean).join(" · ");
-      body += `<div class="line"><span><b>${left}</b></span><span>${right}</span></div>`;
+      const typical = a.cycle_typical_minutes;
+      if (now !== null && now !== undefined) {
+        const late = a.cycle_limit_minutes && typical && now > (a.cycle_limit_minutes + typical) / 2;
+        bar = this._bar(typical ? now / typical : 0, late ? "warn" : "on");
+        value = `${this._num(now, 0)} min`;
+      } else {
+        value = `<span class="quiet">${this._t("off")}</span>`;
+      }
+      if (typical) tip.push(this._t("tip_cycle", { t: this._num(typical, 0), l: this._num(a.cycle_limit_minutes, 0) }));
+    } else if (a.actual_so_far !== null && a.actual_so_far !== undefined && a.expected_so_far) {
+      const ratio = a.actual_so_far / a.expected_so_far;
+      const tone = ratio > 1.5 ? "bad" : ratio > 1.25 ? "warn" : "";
+      bar = this._bar(ratio, tone);
+      const dev = a.deviation_pct ?? 0;
+      const sign = dev > 0.5 ? "+" : dev < -0.5 ? "−" : "";
+      value = `<span class="dev ${tone}">${sign}${this._num(Math.abs(dev), 0)}%</span>`;
+      tip.push(this._t("tip_today", { h: a.until_hour, a: this._num(a.actual_so_far), e: this._num(a.expected_so_far) }));
+      if (a.base_load_w !== null && a.base_load_w !== undefined) {
+        tip.push(this._t("tip_base", { b: this._num(a.base_load_w, 0), n: this._num(a.base_load_normal_w, 0) }));
+      }
     }
-
-    const learned = [];
-    if (a.tolerance && Object.keys(a.tolerance).length) learned.push(this._t("tol"));
-    if (a.base_learned_from) learned.push(this._t("base_from", { d: a.base_learned_from }));
-    if (a.cycle_accept_minutes) learned.push(this._t("accept", { m: this._num(a.cycle_accept_minutes, 0) }));
-    if (learned.length) body += `<div class="learned">${this._t("learned")} ${learned.join(" · ")}</div>`;
-
-    const messages = a.messages || [];
-    if (messages.length) {
-      body += `<div class="alert">${messages.map((m) => `<div>${this._esc(m)}</div>`).join("")}
-        <div class="actions">
-          <button data-act="mark_normal" data-id="${id}">${this._t("normal_btn")}</button>
-          <button data-act="snooze" data-id="${id}" class="ghost">${this._t("snooze_btn")}</button>
-        </div></div>`;
-    }
-    if (a.snoozed_until) {
-      const t = new Date(a.snoozed_until).toLocaleTimeString(this._hass.language, { hour: "2-digit", minute: "2-digit" });
-      body += `<div class="learned">🔕 ${this._t("snoozed", { t })}</div>`;
+    if (status === "learning" || status === "paused" || status === "no_data") {
+      bar = "";
+      value = `<span class="quiet">${status === "learning" ? this._t("learning", { p: a.confidence ?? 0 }) : this._t(status)}</span>`;
     }
 
     return `
-      <div class="monitor">
-        <div class="head">
-          <span class="name" data-more="${id}">${this._esc(a.monitor || st.attributes.friendly_name)}</span>
-          <span class="chip" style="background:${color}">${this._t(status)}</span>
-        </div>
-        <div class="conf">${a.confidence ?? "–"}% ${this._t("confidence")}</div>
-        ${body}
-      </div>`;
+      <button class="row ${alert ? "alerting" : ""}" data-more="${id}" title="${this._esc(tip.join("\n"))}">
+        <ha-icon icon="${iconFor(a)}"></ha-icon>
+        <span class="name">${this._esc(a.monitor || a.friendly_name)}</span>
+        <span class="barcell">${bar}</span>
+        <span class="value">${value}</span>
+      </button>`;
+  }
+
+  _grouped(ids) {
+    let last = null;
+    return ids
+      .map((id) => {
+        const kind = this._hass.states[id].attributes.kind;
+        const gap = last !== null && kind !== last ? '<div class="gap"></div>' : "";
+        last = kind;
+        return gap + this._row(id);
+      })
+      .join("");
+  }
+
+  _alerts(ids) {
+    const items = [];
+    for (const id of ids) {
+      const a = this._hass.states[id].attributes;
+      for (const m of a.messages || []) items.push({ id, a, m });
+    }
+    if (!items.length) return "";
+    return `<div class="alerts">${items
+      .map(
+        ({ id, a, m }) => `
+        <div class="alert">
+          <div class="who"><ha-icon icon="${iconFor(a)}"></ha-icon>${this._esc(a.monitor)}${
+            a.snoozed_until ? `<span class="snz">${this._t("snoozed")}</span>` : ""
+          }</div>
+          <div class="msg">${this._esc(m)}</div>
+          <div class="actions">
+            <button class="act primary" data-act="mark_normal" data-id="${id}">${this._t("normal_btn")}</button>
+            ${a.snoozed_until ? "" : `<button class="act" data-act="snooze" data-id="${id}">${this._t("snooze_btn")}</button>`}
+          </div>
+        </div>`
+      )
+      .join("")}</div>`;
   }
 
   _render() {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     const ids = this._monitors();
-    const title = this._config.title ?? this._t("title");
+    const states = ids.map((id) => this._hass.states[id].state);
+    const anomalies = ids.reduce((n, id) => n + (this._hass.states[id].attributes.messages || []).length, 0);
+    const watching = states.filter((s) => s === "monitoring" || s === "anomaly").length;
+    let verdict, vtone;
+    if (anomalies) {
+      verdict = this._t("attention", { n: anomalies });
+      vtone = "bad";
+    } else if (ids.length && !watching) {
+      verdict = this._t("learning_all");
+      vtone = "info";
+    } else {
+      verdict = this._t("all_ok");
+      vtone = "ok";
+    }
+
     this.shadowRoot.innerHTML = `
       <style>
-        ha-card { padding: 12px 16px 16px; }
-        .title { font-size: 1.15rem; font-weight: 500; margin: 4px 0 8px; }
-        .monitor { padding: 10px 0; border-top: 1px solid var(--divider-color, #e0e0e0); }
-        .monitor:first-of-type { border-top: none; }
-        .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-        .name { font-weight: 500; cursor: pointer; }
-        .chip { color: #fff; font-size: .75rem; padding: 2px 10px; border-radius: 12px; white-space: nowrap; }
-        .conf, .learned { color: var(--secondary-text-color); font-size: .8rem; margin-top: 2px; }
-        .line { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; margin-top: 6px; flex-wrap: wrap; }
-        .line span:last-child { color: var(--secondary-text-color); }
-        .line b { color: var(--primary-text-color); font-weight: 500; }
-        .bar { position: relative; height: 6px; border-radius: 3px; background: var(--divider-color, #e0e0e0); margin-top: 4px; overflow: hidden; }
-        .fill { height: 100%; border-radius: 3px; }
-        .mark { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--primary-text-color); opacity: .5; }
-        .alert { margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: .88rem;
-                 background: color-mix(in srgb, var(--error-color, #db4437) 12%, transparent); }
-        .alert > div + div { margin-top: 4px; }
-        .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-        button { font: inherit; font-size: .85rem; border: none; border-radius: 16px; padding: 6px 14px; cursor: pointer;
-                 background: var(--primary-color); color: var(--text-primary-color, #fff); }
-        button.ghost { background: transparent; color: var(--primary-color); border: 1px solid var(--primary-color); }
-        .empty { color: var(--secondary-text-color); padding: 8px 0; }
+        :host { --ww-ok: var(--success-color, #43a047); --ww-warn: var(--warning-color, #ffa600);
+                --ww-bad: var(--error-color, #db4437); --ww-info: var(--info-color, #039be5);
+                --ww-track: var(--secondary-background-color, rgba(127,127,127,.15)); }
+        ha-card { padding: 14px 0 8px; overflow: hidden; }
+        .verdict { display: flex; align-items: baseline; gap: 10px; padding: 0 16px 10px; }
+        .verdict .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; align-self: center; }
+        .verdict .dot.ok { background: var(--ww-ok); }
+        .verdict .dot.bad { background: var(--ww-bad); }
+        .verdict .dot.info { background: var(--ww-info); }
+        .verdict .text { font-size: 1.15rem; font-weight: 500; color: var(--primary-text-color); }
+        .verdict .count { margin-left: auto; font-size: .85rem; color: var(--secondary-text-color); }
+
+        .alerts { padding: 0 12px 8px; display: grid; gap: 8px; }
+        .alert { border-radius: 10px; padding: 10px 12px; background: color-mix(in srgb, var(--ww-bad) 9%, transparent);
+                 border: 1px solid color-mix(in srgb, var(--ww-bad) 30%, transparent); }
+        .who { display: flex; align-items: center; gap: 6px; font-weight: 500; font-size: .9rem; color: var(--primary-text-color); }
+        .who ha-icon { --mdc-icon-size: 18px; color: var(--ww-bad); }
+        .snz { margin-left: auto; font-weight: 400; font-size: .8rem; color: var(--secondary-text-color); }
+        .msg { margin-top: 4px; font-size: .88rem; line-height: 1.4; color: var(--primary-text-color); }
+        .actions { display: flex; gap: 6px; margin-top: 8px; }
+        .act { font: inherit; font-size: .82rem; padding: 5px 12px; border-radius: 14px; cursor: pointer;
+               border: 1px solid var(--divider-color); background: transparent; color: var(--primary-text-color); }
+        .act.primary { border-color: transparent; background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .act:focus-visible, .row:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+
+        .rows { display: grid; }
+        .gap { height: 6px; }
+        .row { all: unset; box-sizing: border-box; display: grid; cursor: pointer; align-items: center; min-height: 34px;
+               grid-template-columns: 20px minmax(0, 1fr) minmax(60px, 34%) 84px; column-gap: 10px; padding: 3px 16px; }
+        .row:hover { background: color-mix(in srgb, var(--primary-text-color) 4%, transparent); }
+        .row ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); }
+        .row.alerting ha-icon, .row.alerting .name { color: var(--ww-bad); }
+        .name { font-size: .92rem; color: var(--primary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .track { position: relative; height: 4px; border-radius: 2px; background: var(--ww-track); }
+        .fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--secondary-text-color); opacity: .5; }
+        .fill.on { background: var(--primary-color); opacity: .85; }
+        .fill.warn { background: var(--ww-warn); opacity: 1; }
+        .fill.bad { background: var(--ww-bad); opacity: 1; }
+        .tick { position: absolute; left: 40%; top: -3px; bottom: -3px; width: 2px; border-radius: 1px;
+                background: var(--primary-text-color); opacity: .3; }
+        .value { justify-self: end; font-size: .86rem; font-variant-numeric: tabular-nums; color: var(--primary-text-color); white-space: nowrap; }
+        .dev.warn { color: var(--ww-warn); font-weight: 500; }
+        .dev.bad { color: var(--ww-bad); font-weight: 500; }
+        .quiet { color: var(--secondary-text-color); font-size: .8rem; }
+        .empty { padding: 4px 16px 10px; color: var(--secondary-text-color); font-size: .9rem; }
       </style>
       <ha-card>
-        ${title ? `<div class="title">${this._esc(title)}</div>` : ""}
-        ${ids.length ? ids.map((id) => this._monitorHtml(id)).join("") : `<div class="empty">${this._t("none")}</div>`}
+        ${this._config.title ? `<div class="verdict"><span class="text">${this._esc(this._config.title)}</span></div>` : ""}
+        <div class="verdict">
+          <span class="dot ${vtone}"></span>
+          <span class="text">${verdict}</span>
+          <span class="count">${this._t("monitors", { n: ids.length })}</span>
+        </div>
+        ${this._alerts(ids)}
+        ${ids.length ? `<div class="rows">${this._grouped(ids)}</div>` : `<div class="empty">${this._t("none")}</div>`}
       </ha-card>`;
 
     this.shadowRoot.querySelectorAll("button[data-act]").forEach((b) =>
@@ -201,7 +289,7 @@ if (!customElements.get("wattwatch-card")) {
   window.customCards.push({
     type: "wattwatch-card",
     name: "WattWatch",
-    description: "Energy monitors: today vs normal, base load, cycles and alerts.",
+    description: "Is everything normal? One line per energy monitor, with alerts on top.",
     preview: true,
   });
   console.info(`%c WATTWATCH-CARD %c ${WW_VERSION} `, "background:#43a047;color:#fff", "");
