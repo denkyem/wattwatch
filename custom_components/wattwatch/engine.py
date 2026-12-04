@@ -213,6 +213,28 @@ def _temp_mean(temps: Temps | None, day: date, first: int, last: int) -> float |
     return sum(window) / len(window)
 
 
+def _temp_feature(temps: Temps | None, day: date, hour: int) -> float | None:
+    """Outdoor temperature felt by the home in the 24 hours up to `hour`.
+
+    Mean of the coldest half of the last 24 hourly values. This follows cold
+    spells well and is robust to a sensor that gets direct sun during the day.
+    """
+    if not temps:
+        return None
+    values: list[float] = []
+    prev = temps.get(day - timedelta(days=1))
+    if prev:
+        values += [v for v in prev[hour + 1 :] if v is not None]
+    cur = temps.get(day)
+    if cur:
+        values += [v for v in cur[: hour + 1] if v is not None]
+    if len(values) < 12:
+        return None
+    values.sort()
+    coldest = values[: len(values) // 2]
+    return sum(coldest) / len(coldest)
+
+
 @dataclass
 class Model:
     """Expected value for a target, with its spread."""
@@ -319,17 +341,17 @@ class Engine:
             return None
         s, t = self.settings, self.thresholds
         weights = [_weight((target - d).days, s) for d in refs]
-        x_target = _temp_mean(temps, target, 0, hour)
+        x_target = _temp_feature(temps, target, hour)
         model = fit_expected(
             [_cumulative(days[d], hour) for d in refs],
             weights,
-            [_temp_mean(temps, d, 0, hour) for d in refs],
+            [_temp_feature(temps, d, hour) for d in refs],
             x_target,
         )
         day_model = fit_expected(
             [_cumulative(days[d], 23) for d in refs],
             weights,
-            [_temp_mean(temps, d, 0, 23) for d in refs],
+            [_temp_feature(temps, d, 23) for d in refs],
             x_target,
         )
         expected, expected_day = model.expected, day_model.expected
