@@ -85,3 +85,4 @@ data:
 - v0.3: an "it's normal" button that teaches the monitor, a dashboard card.
 - v0.4: number of people at home as a factor.
 - v0.5: a panel page (like RoomMind) with all monitors, charts and settings.
+- v0.6: pause from a calendar (e.g. an all-day "Holidays" event).
