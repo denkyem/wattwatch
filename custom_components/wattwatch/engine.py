@@ -356,6 +356,27 @@ class Engine:
         return {"actual": actual, "expected": expected, "z": excess / sigma, "triggered": triggered}
 
     @staticmethod
+    def _peak_level(days: Days, target: date, excluded: set[date], window: int = 14) -> float:
+        """90th percentile of any two consecutive hours over the last days.
+
+        An unusual hour must also be above what this home normally reaches at
+        its busiest times, so ordinary usage at an odd time is not reported.
+        """
+        sums: list[float] = []
+        for i in range(1, window + 1):
+            d = target - timedelta(days=i)
+            slots = days.get(d)
+            if d in excluded or not slots:
+                continue
+            for h in range(1, 24):
+                if slots[h] is not None and slots[h - 1] is not None:
+                    sums.append(slots[h] + slots[h - 1])
+        if len(sums) < 48:
+            return 0.0
+        sums.sort()
+        return sums[int(len(sums) * 0.9)]
+
+    @staticmethod
     def _recent_routine(
         days: Days, target: date, hour: int, expected: float, actual: float, excluded: set[date], window: int = 7
     ) -> bool:
@@ -591,6 +612,8 @@ class Engine:
                 and now_h["triggered"]
                 and prev_h["triggered"]
                 and not already_daily
+                and now_h["actual"] + prev_h["actual"]
+                >= self._peak_level(view, today, excluded) * (1 + t.rel / 2)
                 and not self._recent_routine(
                     view,
                     today,
