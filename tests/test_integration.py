@@ -142,3 +142,27 @@ async def test_cycles_monitor_sets_up_without_power_history(hass: HomeAssistant)
     hass.states.async_set("sensor.termo_power", "1500")
     await hass.async_block_till_done()
     assert entry.runtime_data.cycle_profile is None
+
+
+async def test_options_flow_advanced_limits(hass: HomeAssistant) -> None:
+    await _import(hass, "sensor.house_energy", 50)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Casa",
+        data={"source": "entities", "name": "Casa", "kind": "total", "energy_entities": ["sensor.house_energy"], "sensitivity": "low"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"name": "Casa", "kind": "total", "energy_entities": ["sensor.house_energy"], "sensitivity": "low"}
+    )
+    assert result["step_id"] == "advanced"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"away_extra_w": 800})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["away_extra_w"] == 800
+    assert "home_extra_w" not in result["data"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data.overrides().away_extra_w == 800

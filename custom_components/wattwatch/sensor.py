@@ -70,6 +70,14 @@ class StatusSensor(WattWatchEntity, SensorEntity):
             "base_load_normal_w": a.base_load_normal_w if a else None,
             "current_cycle_minutes": coordinator.current_cycle_minutes,
             "people_home": a.people_home if a else None,
+            "limits": {
+                **(a.limits if a else {}),
+                **(
+                    {"cycle_limit_minutes": coordinator.cycle_profile.limit_minutes}
+                    if coordinator.cycle_profile and coordinator.cycle_profile.limit_minutes
+                    else {}
+                ),
+            },
             "uses_occupancy": a.uses_occupancy if a else None,
             "tolerance": {k: round(v, 2) for k, v in fb.tolerance.items() if v > 1.01},
             "base_learned_from": fb.base_from.isoformat() if fb.base_from else None,

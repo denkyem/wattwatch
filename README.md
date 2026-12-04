@@ -59,6 +59,21 @@ For each monitor you can set:
 
 WattWatch is only as good as the statistics it reads. Prefer energy sensors that only ever increase (lifetime counters) over "today" sensors that reset every day. Some integrations reset their "today" sensor at odd times and the day's energy is then counted twice. *Download diagnostics* includes the hourly series it used, so such spikes are easy to spot.
 
+### Advanced: limits by hand
+
+The sensitivity sets every limit at once. To change a single limit, open the monitor's options: after the main form comes an **Advanced** step. Leave a field empty to keep the sensitivity's value.
+
+| Field | Kinds | Meaning |
+|---|---|---|
+| Minimum extra with the home empty (W) | total | extra power, for 2 hours, over the empty home's usual peak (default ≈ 500 W on low) |
+| Minimum extra with people home (W) | total | extra power over normal for that time of day, 2 hours in a row (default: 1.5× the average hourly consumption) |
+| Minimum extra in a day (kWh) | total, always on | extra energy over normal by that time of day |
+| Minimum rise of the base load (W) | total, always on | extra watts at night, several nights in a row |
+| Hours stopped before the critical alert (h) | always on | consecutive hours without consumption |
+| Warn when running longer than (min) | cycles | replaces the limit learned from the cycles |
+
+The limits in use are shown in the `limits` attribute of the monitor's Status sensor.
+
 ## Entities per monitor
 
 | Entity | |

@@ -104,6 +104,18 @@ class Feedback:
 
 
 @dataclass
+class Overrides:
+    """Limits the user set by hand (Advanced options). None = from the sensitivity."""
+
+    away_extra_w: float | None = None  # home empty: extra power over the empty home's usual peak
+    home_extra_w: float | None = None  # unusual hour: extra power over normal for that hour
+    daily_extra_kwh: float | None = None  # day above normal: extra energy so far
+    base_extra_w: float | None = None  # base load: extra night power
+    stopped_hours: float | None = None  # always on: hours at zero before the critical alert
+    cycle_limit_minutes: float | None = None  # cycles: running too long after this
+
+
+@dataclass
 class Finding:
     """Something outside the normal pattern."""
 
@@ -148,6 +160,7 @@ class Analysis:
     uses_temperature: bool = False
     uses_occupancy: bool = False
     people_home: float | None = None
+    limits: dict = field(default_factory=dict)
     temperature_slope: float | None = None  # kWh per °C (cumulative so far)
     findings: list[Finding] = field(default_factory=list)
 
@@ -342,12 +355,15 @@ class Engine:
         sensitivity: str = SENSITIVITY_LOW,
         kind: str = KIND_TOTAL,
         feedback: Feedback | None = None,
+        overrides: Overrides | None = None,
     ) -> None:
         self.settings = settings or Settings()
         self.thresholds = SENSITIVITIES.get(sensitivity, SENSITIVITIES[SENSITIVITY_LOW])
         self.kind = kind if kind in DETECTORS_BY_KIND else KIND_TOTAL
         self.detectors = DETECTORS_BY_KIND[self.kind]
         self.feedback = feedback or Feedback()
+        self.overrides = overrides or Overrides()
+        self.limits: dict[str, float] = {}  # effective limits of the last evaluation
 
     # --- occupancy ----------------------------------------------------------
 
@@ -441,7 +457,9 @@ class Engine:
         sig = max(sig, 0.05 * med, 0.02)
         # Something left on means hundreds of watts for hours (an oven, a heater):
         # at least ~500 W more than the empty home's usual peak on low sensitivity.
-        margin = max(0.5, t.abs_kwh)
+        ov = self.overrides.away_extra_w
+        margin = ov * 2 / 1000 if ov else max(0.5, t.abs_kwh)
+        self.limits["away_extra_w"] = round(margin * 1000 / 2)
         triggered = actual > p95 * (1 + t.rel) and actual - p95 >= margin and (actual - med) / sig >= t.z
         return {"actual": actual, "expected": p95, "triggered": triggered, "away_samples": len(sums)}
 
@@ -470,7 +488,9 @@ class Engine:
         expected = model.expected
         sigma = max(model.sigma, 0.05 * expected, 0.01)
         f = self.feedback.factor(DETECTOR_HOUR)
-        margin = max(0.4 * t.abs_kwh, 1.5 * expected_day / 24) * f
+        ov = self.overrides.home_extra_w
+        margin = (ov / 1000 if ov else max(0.4 * t.abs_kwh, 1.5 * expected_day / 24)) * f
+        self.limits["home_extra_w"] = round(margin * 1000)
         excess = actual - expected
         triggered = (
             excess >= margin and actual >= max(expected, 0.01) * (1 + 2 * t.rel * f) and excess / sigma >= t.z * f
@@ -552,7 +572,9 @@ class Engine:
             if v is None or v > zero:
                 break
             run += 1
-        needed = max(2, longest + 1)
+        ov = self.overrides.stopped_hours
+        needed = max(1, int(round(ov))) if ov else max(2, longest + 1)
+        self.limits["stopped_hours"] = needed
         return {"run": run, "needed": needed, "typical": typical, "triggered": run >= needed}
 
     # --- reference sets ---------------------------------------------------
@@ -608,7 +630,9 @@ class Engine:
         sigma = max(model.sigma, 0.05 * expected, 0.02)
         excess = actual - expected
         f = self.feedback.factor(DETECTOR_DAILY)
-        margin = max(t.abs_kwh, t.abs_frac * expected_day) * f
+        ov = self.overrides.daily_extra_kwh
+        margin = (ov if ov else max(t.abs_kwh, t.abs_frac * expected_day)) * f
+        self.limits.setdefault("daily_extra_kwh", round(margin, 2))  # first call: today
         # A device that is normally off (e.g. a heater in autumn) has no
         # meaningful daily expectation: using it is not an anomaly.
         meaningful = expected_day >= 0.1 and expected >= s.min_expected_frac * expected_day
@@ -669,7 +693,9 @@ class Engine:
         t = self.thresholds
         med = model.expected
         sigma = max(model.sigma, 0.05 * med, 5.0)
-        return value >= med * (1 + t.base_rel) and value - med >= t.base_abs_w and (value - med) / sigma >= t.z
+        extra = self.overrides.base_extra_w or t.base_abs_w
+        self.limits["base_extra_w"] = round(extra)
+        return value >= med * (1 + t.base_rel) and value - med >= extra and (value - med) / sigma >= t.z
 
     # --- main ---------------------------------------------------------------
 
@@ -686,6 +712,7 @@ class Engine:
         s, t = self.settings, self.thresholds
         today = now.date()
         result = Analysis(now=now)
+        self.limits = {}
 
         # Completed hours of today (data of the current hour is not final yet).
         today_slots = list(days.get(today, [None] * 24))
@@ -935,6 +962,7 @@ class Engine:
                     )
                 )
 
+        result.limits = dict(self.limits)
         result.confidence = round(min(result.daily_confidence, result.base_confidence), 3)
         result.learning = result.confidence < s.min_confidence
         return result

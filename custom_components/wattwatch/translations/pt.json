@@ -105,6 +105,26 @@
           "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
           "sensitivity": "Baixa dá poucos alertas, mas certeiros."
         }
+      },
+      "advanced": {
+        "title": "Avançado: limites",
+        "description": "Opcional. Deixa um campo vazio para usar o valor da sensibilidade escolhida. Os limites em uso aparecem no atributo 'limits' do sensor Estado.",
+        "data": {
+          "away_extra_w": "Extra mínimo com a casa vazia",
+          "home_extra_w": "Extra mínimo com pessoas em casa (hora fora do padrão)",
+          "daily_extra_kwh": "Extra mínimo num dia",
+          "base_extra_w": "Subida mínima do consumo de base",
+          "stopped_hours": "Horas parado antes do alerta crítico",
+          "cycle_limit_minutes": "Avisar se ficar ligado mais de"
+        },
+        "data_description": {
+          "away_extra_w": "Potência a mais, durante 2 horas, do que o pico normal da casa vazia.",
+          "home_extra_w": "Potência a mais do que o normal para aquela hora, durante 2 horas seguidas.",
+          "daily_extra_kwh": "Energia a mais do que o normal até àquela hora do dia.",
+          "base_extra_w": "Watts a mais de madrugada, durante várias noites seguidas.",
+          "stopped_hours": "Horas seguidas sem consumo.",
+          "cycle_limit_minutes": "Substitui o limite aprendido a partir dos ciclos."
+        }
       }
     },
     "error": {

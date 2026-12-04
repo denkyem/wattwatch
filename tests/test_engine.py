@@ -417,3 +417,18 @@ def test_something_left_on_while_away():
     found = backtest(Engine(), days, datetime(2026, 3, 19), datetime(2026, 3, 19, 23), occupancy=occ)
     away = [f for f in found if f.detector == "away"]
     assert len(away) == 1 and away[0].hour in (10, 11)
+
+
+Overrides = engine_mod.Overrides
+
+
+def test_manual_limits_are_used_and_reported():
+    start = date(2026, 1, 1)
+    bad = date(2026, 3, 10)
+    overrides = {(bad, h): (lambda v: v + 0.5) for h in range(8, 15)}
+    days = group_by_day(make_samples(start, 80, overrides=overrides))
+    strict = Engine(overrides=Overrides(daily_extra_kwh=10.0, home_extra_w=5000))
+    assert backtest(strict, days, datetime(2026, 3, 10), datetime(2026, 3, 11, 23)) == []
+    res = strict.analyse(days, datetime(2026, 3, 10, 12, 12))
+    assert res.limits["daily_extra_kwh"] == 10.0
+    assert res.limits["home_extra_w"] == 5000

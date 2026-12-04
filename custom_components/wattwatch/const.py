@@ -18,6 +18,19 @@ CONF_KIND: Final = "kind"
 CONF_POWER_ENTITY: Final = "power_entity"
 CONF_OCCUPANCY: Final = "occupancy_entities"
 
+# Advanced limits (options flow). Empty = from the sensitivity.
+CONF_ADV_AWAY_W: Final = "away_extra_w"
+CONF_ADV_HOME_W: Final = "home_extra_w"
+CONF_ADV_DAILY_KWH: Final = "daily_extra_kwh"
+CONF_ADV_BASE_W: Final = "base_extra_w"
+CONF_ADV_STOPPED_H: Final = "stopped_hours"
+CONF_ADV_CYCLE_MIN: Final = "cycle_limit_minutes"
+ADVANCED_BY_KIND: Final = {
+    "total": [CONF_ADV_AWAY_W, CONF_ADV_HOME_W, CONF_ADV_DAILY_KWH, CONF_ADV_BASE_W],
+    "always_on": [CONF_ADV_DAILY_KWH, CONF_ADV_BASE_W, CONF_ADV_STOPPED_H],
+    "cycles": [CONF_ADV_CYCLE_MIN],
+}
+
 KIND_OPTIONS: Final = ["total", "always_on", "cycles"]
 DEFAULT_KIND: Final = "total"
 

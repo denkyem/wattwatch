@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 — 2026-12-04
+
+- **Advanced options step**: set limits by hand per monitor (W, kWh, hours, minutes); empty fields follow the sensitivity.
+- The limits in use are shown in the Status sensor's `limits` attribute.
+- Home empty: on low sensitivity, at least ~500 W more than the empty home's usual peak for 2 hours.
+- Diagnostics no longer fail while a monitor is reloading.
+
 ## 0.4.0 — 2026-12-04
 
 - **People who count**: optional `person` / `device_tracker` / presence entities per monitor. Each day (and hour, and night) is compared with recent days of similar occupancy, using an occupancy-similarity weighting on top of the temperature model. Falls back to same-type days when too few similar days exist.

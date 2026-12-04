@@ -105,6 +105,26 @@
           "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
           "sensitivity": "Low gives few, trustworthy alerts."
         }
+      },
+      "advanced": {
+        "title": "Advanced: limits",
+        "description": "Optional. Leave a field empty to use the value of the chosen sensitivity. The limits in use are shown in the 'limits' attribute of the Status sensor.",
+        "data": {
+          "away_extra_w": "Minimum extra with the home empty",
+          "home_extra_w": "Minimum extra with people home (unusual hour)",
+          "daily_extra_kwh": "Minimum extra in a day",
+          "base_extra_w": "Minimum rise of the base load",
+          "stopped_hours": "Hours stopped before the critical alert",
+          "cycle_limit_minutes": "Warn when running longer than"
+        },
+        "data_description": {
+          "away_extra_w": "Extra power, for 2 hours, over the empty home's usual peak.",
+          "home_extra_w": "Extra power over normal for that time of day, for 2 hours in a row.",
+          "daily_extra_kwh": "Extra energy over normal by that time of day.",
+          "base_extra_w": "Extra watts at night, for several nights in a row.",
+          "stopped_hours": "Consecutive hours without consumption.",
+          "cycle_limit_minutes": "Replaces the limit learned from the cycles."
+        }
       }
     },
     "error": {

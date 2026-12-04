@@ -11,6 +11,13 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
 from .const import (
+    ADVANCED_BY_KIND,
+    CONF_ADV_AWAY_W,
+    CONF_ADV_BASE_W,
+    CONF_ADV_CYCLE_MIN,
+    CONF_ADV_DAILY_KWH,
+    CONF_ADV_HOME_W,
+    CONF_ADV_STOPPED_H,
     CONF_ENERGY_ENTITIES,
     CONF_KIND,
     CONF_EXCLUDE_ENTITIES,
@@ -198,8 +205,20 @@ class WattWatchConfigFlow(ConfigFlow, domain=DOMAIN):
         return WattWatchOptionsFlow()
 
 
+ADV_SELECTORS = {
+    CONF_ADV_AWAY_W: (50, 10000, 50, "W"),
+    CONF_ADV_HOME_W: (100, 20000, 50, "W"),
+    CONF_ADV_DAILY_KWH: (0.1, 200, 0.1, "kWh"),
+    CONF_ADV_BASE_W: (5, 5000, 5, "W"),
+    CONF_ADV_STOPPED_H: (1, 48, 1, "h"),
+    CONF_ADV_CYCLE_MIN: (5, 2880, 5, "min"),
+}
+
+
 class WattWatchOptionsFlow(OptionsFlow):
     """Change a monitor."""
+
+    _pending: dict[str, Any] | None = None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         current = {**self.config_entry.data, **self.config_entry.options}
@@ -214,7 +233,32 @@ class WattWatchOptionsFlow(OptionsFlow):
             else:
                 if data[CONF_NAME] != self.config_entry.title:
                     self.hass.config_entries.async_update_entry(self.config_entry, title=data[CONF_NAME])
-                return self.async_create_entry(data=data)
+                self._pending = data
+                return await self.async_step_advanced()
         return self.async_show_form(
             step_id="init", data_schema=_schema(self.hass, source, dashboard, current), errors=errors
         )
+
+    async def async_step_advanced(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Optional limits by hand; empty fields follow the sensitivity."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        data = dict(self._pending or current)
+        kind = data.get(CONF_KIND, current.get(CONF_KIND, "total"))
+        keys = ADVANCED_BY_KIND.get(kind, [])
+        if user_input is not None or not keys:
+            for key in ADV_SELECTORS:
+                data.pop(key, None)
+            for key in keys:
+                value = (user_input or {}).get(key)
+                if value not in (None, ""):
+                    data[key] = value
+            return self.async_create_entry(data=data)
+        fields: dict[Any, Any] = {}
+        for key in keys:
+            lo, hi, step, unit = ADV_SELECTORS[key]
+            fields[vol.Optional(key, description={"suggested_value": current.get(key)})] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=lo, max=hi, step=step, unit_of_measurement=unit, mode=selector.NumberSelectorMode.BOX
+                )
+            )
+        return self.async_show_form(step_id="advanced", data_schema=vol.Schema(fields))

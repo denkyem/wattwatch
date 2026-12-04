@@ -23,6 +23,12 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_ADV_AWAY_W,
+    CONF_ADV_BASE_W,
+    CONF_ADV_CYCLE_MIN,
+    CONF_ADV_DAILY_KWH,
+    CONF_ADV_HOME_W,
+    CONF_ADV_STOPPED_H,
     CONF_ENERGY_ENTITIES,
     CONF_KIND,
     CONF_EXCLUDE_ENTITIES,
@@ -63,6 +69,7 @@ from .engine import (
     DETECTOR_HOUR,
     DETECTOR_STOPPED,
     Feedback,
+    Overrides,
     DETECTOR_RUNNING_LONG,
     KIND_CYCLES,
     CycleProfile,
@@ -216,6 +223,26 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             sensitivity=self.options.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY),
             kind=self.options.get(CONF_KIND, DEFAULT_KIND),
             feedback=self.feedback(),
+            overrides=self.overrides(),
+        )
+
+    def overrides(self) -> Overrides:
+        o = self.options
+
+        def num(key: str) -> float | None:
+            value = o.get(key)
+            try:
+                return float(value) if value not in (None, "") and float(value) > 0 else None
+            except (TypeError, ValueError):
+                return None
+
+        return Overrides(
+            away_extra_w=num(CONF_ADV_AWAY_W),
+            home_extra_w=num(CONF_ADV_HOME_W),
+            daily_extra_kwh=num(CONF_ADV_DAILY_KWH),
+            base_extra_w=num(CONF_ADV_BASE_W),
+            stopped_hours=num(CONF_ADV_STOPPED_H),
+            cycle_limit_minutes=num(CONF_ADV_CYCLE_MIN),
         )
 
     # ----------------------------------------------------------- feedback
@@ -438,6 +465,9 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         accept = self.feedback().cycle_accept_minutes
         if accept and profile.limit_minutes:
             profile.limit_minutes = round(max(profile.limit_minutes, accept * 1.2), 1)
+        manual = self.overrides().cycle_limit_minutes
+        if manual:
+            profile.limit_minutes = manual
         self.cycle_profile = profile
         if cycles and cycles[-1].ongoing and self._run_start is None:
             self._run_start = cycles[-1].start
