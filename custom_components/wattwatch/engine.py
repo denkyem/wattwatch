@@ -44,7 +44,9 @@ KIND_CYCLES = "cycles"  # water heater, machines, heaters: run in cycles
 DETECTORS_BY_KIND: dict[str, set[str]] = {
     KIND_TOTAL: {DETECTOR_DAILY, DETECTOR_BASE_LOAD, DETECTOR_HOUR},
     KIND_ALWAYS_ON: {DETECTOR_DAILY, DETECTOR_BASE_LOAD, DETECTOR_STOPPED},
-    KIND_CYCLES: {DETECTOR_DAILY},
+    # Appliances in cycles are watched through their cycles: how much they are
+    # used per day is a choice (heaters, machines), not a fault.
+    KIND_CYCLES: set(),
 }
 
 SENSITIVITY_LOW = "low"
@@ -483,7 +485,9 @@ class Engine:
         sigma = max(model.sigma, 0.05 * expected, 0.02)
         excess = actual - expected
         margin = max(t.abs_kwh, t.abs_frac * expected_day)
-        meaningful = expected_day > 0 and expected >= s.min_expected_frac * expected_day
+        # A device that is normally off (e.g. a heater in autumn) has no
+        # meaningful daily expectation: using it is not an anomaly.
+        meaningful = expected_day >= 0.1 and expected >= s.min_expected_frac * expected_day
         triggered = (
             meaningful
             and expected > 0
@@ -806,16 +810,20 @@ class CycleProfile:
 
 
 def power_threshold(samples: list[tuple[datetime, float]]) -> float:
-    """On/off threshold: a tenth of the typical power when running, at least 5 W."""
-    on = sorted(v for _, v in samples if v is not None and v > 5)
-    if len(on) < 6:
+    """On/off threshold: clearly above the standby level, at least 5 W.
+
+    Kept low on purpose, so the quiet phases of a machine (drum turning,
+    pump) stay inside the cycle instead of splitting it.
+    """
+    values = sorted(v for _, v in samples if v is not None)
+    if len(values) < 12:
         return 5.0
-    p95 = on[int(len(on) * 0.95) - 1]
-    return max(5.0, 0.1 * p95)
+    standby = values[len(values) // 5]  # 20th percentile: the device at rest
+    return round(max(5.0, 3 * standby + 2), 1)
 
 
 def find_cycles(
-    samples: list[tuple[datetime, float]], threshold_w: float, step_minutes: int = 5, merge_gap_minutes: int = 10
+    samples: list[tuple[datetime, float]], threshold_w: float, step_minutes: int = 5, merge_gap_minutes: int = 15
 ) -> list[Cycle]:
     """Group samples above the threshold into cycles; short dips are merged."""
     cycles: list[Cycle] = []
@@ -863,7 +871,9 @@ def learn_cycles(cycles: list[Cycle], threshold_w: float, now: datetime, setting
     p95 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
     profile.longest_minutes = round(p95, 1)
     sig_min = max(sig_min, 0.1 * med_min, 5.0)
-    profile.limit_minutes = round(max(1.5 * p95, med_min + 6 * sig_min, med_min + 30), 1)
+    # Generous on purpose: a heater on a cold morning runs long; what we want
+    # to catch is something stuck on (relay, thermostat, element).
+    profile.limit_minutes = round(max(2 * p95, med_min + 6 * sig_min, p95 + 60), 1)
     profile.confidence = round(min(1.0, len(done) / 15), 3)
     return profile
 

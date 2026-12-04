@@ -31,7 +31,7 @@ DEFAULT_SENSITIVITY: Final = "low"
 EVAL_MINUTE: Final = 12
 HISTORY_DAYS: Final = 50  # lookback (42) + margin
 CYCLE_HISTORY_DAYS: Final = 30  # 5-minute statistics (kept as long as the recorder keeps history)
-CYCLE_MERGE_MINUTES: Final = 10
+CYCLE_MERGE_MINUTES: Final = 15
 
 EVENT_ANOMALY: Final = f"{DOMAIN}_anomaly"
 NOTIFY_ACTION_SNOOZE: Final = "WATTWATCH_SNOOZE_"

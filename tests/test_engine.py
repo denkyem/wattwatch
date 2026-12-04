@@ -310,3 +310,35 @@ def test_new_routine_is_not_reported_every_day():
     found = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 16, 23))
     hour_days = sorted(f.day for f in found if f.detector == "hour")
     assert len(hour_days) <= 2 and hour_days[0] == first
+
+
+def test_device_normally_off_starting_to_be_used_is_not_an_anomaly():
+    start = date(2026, 1, 1)
+    out = []
+    for i in range(80):
+        d = start + timedelta(days=i)
+        for h in range(24):
+            kwh = 0.0003
+            if d >= date(2026, 3, 18) and 7 <= h <= 10:
+                kwh = 1.5  # heater season starts
+            out.append((datetime(d.year, d.month, d.day, h), kwh))
+    days = group_by_day(out)
+    found = backtest(Engine(kind="always_on"), days, datetime(2026, 3, 18), datetime(2026, 3, 19, 23))
+    assert [f for f in found if f.detector in ("daily", "daily_final", "hour")] == []
+
+
+def test_machine_quiet_phases_stay_in_one_cycle():
+    t = datetime(2026, 1, 1, 10)
+    samples = []
+    pattern = [2000] * 4 + [60] * 6 + [0.5] * 2 + [80] * 8 + [2000] * 3 + [40] * 4  # heat, wash, pause, rinse, heat, spin
+    for _ in range(3):
+        for _ in range(12):
+            samples.append((t, 0.5))
+            t += timedelta(minutes=5)
+        for w in pattern:
+            samples.append((t, float(w)))
+            t += timedelta(minutes=5)
+    thr = power_threshold(samples)
+    cycles = find_cycles(samples, thr, merge_gap_minutes=15)
+    assert len(cycles) == 3
+    assert 130 <= cycles[0].minutes <= 140

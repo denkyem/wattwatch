@@ -7,6 +7,9 @@
 - Always on: **stopped** when there has been no consumption for longer than ever seen; sent as a critical notification that also bypasses snooze.
 - Cycles: learns cycles from the 5-minute statistics of a power sensor. Warns **live** when an appliance runs too long, and when a finished cycle is much longer than normal.
 - Status attributes with the learned cycle profile.
+- Unusual hour is only reported when it beats the highest two hours of the last 14 days and is not a new routine (similar on 2+ of the last 7 days).
+- Devices that are normally off (e.g. a heater at the start of the season) are not reported for being used.
+- Cycles monitors are watched only through their cycles (daily use of heaters and machines is a choice, not a fault). Generous "running too long" limit, and a lower on/off threshold so the quiet phases of a machine stay inside one cycle.
 
 ## 0.1.0 — 2026-12-04
 
