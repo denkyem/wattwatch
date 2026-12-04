@@ -13,6 +13,7 @@ CONF_EXCLUDE_ENTITIES: Final = "exclude_entities"
 CONF_NOTIFY: Final = "notify_services"
 CONF_PAUSE_ENTITY: Final = "pause_entity"
 CONF_SENSITIVITY: Final = "sensitivity"
+CONF_TEMPERATURE_ENTITY: Final = "temperature_entity"
 
 SOURCE_ENERGY_HOME: Final = "energy_home"  # home consumption from the Energy dashboard
 SOURCE_ENTITIES: Final = "entities"  # one or more energy sensors

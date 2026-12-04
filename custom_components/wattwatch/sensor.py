@@ -70,6 +70,9 @@ class ExpectedTodaySensor(WattWatchEntity, SensorEntity):
             "expected_so_far": a.expected_so_far,
             "until_hour": a.hour + 1 if a.hour is not None else None,
             "reference_days": a.reference_days,
+            "temperature": a.temperature,
+            "uses_temperature": a.uses_temperature,
+            "kwh_per_degree": a.temperature_slope,
         }
 
 

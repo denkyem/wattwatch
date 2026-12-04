@@ -17,6 +17,7 @@
           "exclude_dashboard_devices": "Descontar aparelhos do painel de Energia",
           "exclude_entities": "Descontar outros sensores de energia",
           "notify_services": "Enviar notificações para (opcional)",
+          "temperature_entity": "Temperatura exterior (opcional)",
           "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
           "sensitivity": "Sensibilidade"
         },
@@ -24,6 +25,7 @@
           "exclude_dashboard_devices": "Cargas conhecidas que são subtraídas antes da análise, por exemplo o carregador do carro, para que carregar à noite não seja reportado.",
           "exclude_entities": "O mesmo, para sensores que não estão no painel de Energia.",
           "notify_services": "Os eventos (wattwatch_anomaly) são sempre disparados; as notificações são opcionais. Nos telemóveis aparece um botão 'Silenciar 24h'.",
+          "temperature_entity": "Explica o consumo do aquecimento/arrefecimento: um dia frio só é anómalo se o consumo estiver acima do normal para aquele frio. Usa as estatísticas de longo prazo do sensor.",
           "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
           "sensitivity": "Baixa dá poucos alertas, mas certeiros."
         }
@@ -37,6 +39,7 @@
           "exclude_dashboard_devices": "Descontar aparelhos do painel de Energia",
           "exclude_entities": "Descontar outros sensores de energia",
           "notify_services": "Enviar notificações para (opcional)",
+          "temperature_entity": "Temperatura exterior (opcional)",
           "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
           "sensitivity": "Sensibilidade"
         },
@@ -46,6 +49,7 @@
           "exclude_dashboard_devices": "Cargas conhecidas que são subtraídas antes da análise, por exemplo o carregador do carro, para que carregar à noite não seja reportado.",
           "exclude_entities": "O mesmo, para sensores que não estão no painel de Energia.",
           "notify_services": "Os eventos (wattwatch_anomaly) são sempre disparados; as notificações são opcionais. Nos telemóveis aparece um botão 'Silenciar 24h'.",
+          "temperature_entity": "Explica o consumo do aquecimento/arrefecimento: um dia frio só é anómalo se o consumo estiver acima do normal para aquele frio. Usa as estatísticas de longo prazo do sensor.",
           "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
           "sensitivity": "Baixa dá poucos alertas, mas certeiros."
         }
@@ -72,6 +76,7 @@
           "exclude_dashboard_devices": "Descontar aparelhos do painel de Energia",
           "exclude_entities": "Descontar outros sensores de energia",
           "notify_services": "Enviar notificações para (opcional)",
+          "temperature_entity": "Temperatura exterior (opcional)",
           "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
           "sensitivity": "Sensibilidade"
         },
@@ -81,6 +86,7 @@
           "exclude_dashboard_devices": "Cargas conhecidas que são subtraídas antes da análise, por exemplo o carregador do carro, para que carregar à noite não seja reportado.",
           "exclude_entities": "O mesmo, para sensores que não estão no painel de Energia.",
           "notify_services": "Os eventos (wattwatch_anomaly) são sempre disparados; as notificações são opcionais. Nos telemóveis aparece um botão 'Silenciar 24h'.",
+          "temperature_entity": "Explica o consumo do aquecimento/arrefecimento: um dia frio só é anómalo se o consumo estiver acima do normal para aquele frio. Usa as estatísticas de longo prazo do sensor.",
           "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
           "sensitivity": "Baixa dá poucos alertas, mas certeiros."
         }

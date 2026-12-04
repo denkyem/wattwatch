@@ -121,3 +121,64 @@ def test_partial_current_hour_is_ignored():
     res = Engine().analyse(days, datetime(2026, 3, 10, 15, 30))
     assert res.hour == 14
     assert not res.findings
+
+
+group_temps = engine_mod.group_temps
+fit_expected = engine_mod.fit_expected
+
+
+def _heating_series(start: date, days: int, cold_day: date, seed: int = 5):
+    """Heating ~0.25 kWh per hour per °C below 18 °C; one very cold day."""
+    rnd = random.Random(seed)
+    energy, temps = [], []
+    for i in range(days):
+        d = start + timedelta(days=i)
+        base_t = 15 + 1.5 * math.sin(i / 6) + rnd.uniform(-0.5, 0.5)
+        if d == cold_day:
+            base_t = 4.0
+        for h in range(24):
+            t = base_t + 3 * math.sin((h - 9) / 24 * 2 * math.pi)
+            heat = max(0.0, 18 - t) * 0.06
+            kwh = PROFILE[h] * (1 + rnd.uniform(-0.1, 0.1)) + heat
+            when = datetime(d.year, d.month, d.day, h)
+            energy.append((when, kwh))
+            temps.append((when, t))
+    return group_by_day(energy), group_temps(temps)
+
+
+import math  # noqa: E402
+
+
+def test_fit_expected_uses_temperature_when_it_explains():
+    xs = [float(x) for x in range(20)]
+    ys = [100 - 3 * x for x in xs]
+    m = fit_expected(ys, [1.0] * 20, xs, 5.0)
+    assert m.uses_temp and abs(m.expected - 85) < 0.5 and m.slope < 0
+
+
+def test_fit_expected_ignores_unrelated_temperature():
+    rnd = random.Random(2)
+    xs = [rnd.uniform(5, 20) for _ in range(30)]
+    ys = [10 + rnd.uniform(-1, 1) for _ in range(30)]
+    m = fit_expected(ys, [1.0] * 30, xs, 12.0)
+    assert not m.uses_temp
+
+
+def test_cold_day_is_explained_by_temperature():
+    start = date(2026, 1, 1)
+    cold = date(2026, 3, 10)
+    days, temps = _heating_series(start, 80, cold)
+    without = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 11, 23))
+    with_t = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 11, 23), temps=temps)
+    assert without, "a very cold day looks abnormal without temperature"
+    assert with_t == []
+
+
+def test_anomaly_still_found_with_temperature():
+    start = date(2026, 1, 1)
+    bad = date(2026, 3, 10)
+    days, temps = _heating_series(start, 80, date(2027, 1, 1))
+    for h in range(8, 15):
+        days[bad][h] += 2.0
+    found = backtest(Engine(), days, datetime(2026, 3, 10), datetime(2026, 3, 11, 23), temps=temps)
+    assert [f.day for f in found if f.detector == "daily"] == [bad]

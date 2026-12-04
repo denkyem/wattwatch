@@ -26,6 +26,7 @@ from .const import (
     CONF_PAUSE_ENTITY,
     CONF_SENSITIVITY,
     CONF_SOURCE,
+    CONF_TEMPERATURE_ENTITY,
     DEFAULT_SENSITIVITY,
     DOMAIN,
     EVAL_MINUTE,
@@ -47,8 +48,10 @@ from .engine import (
     Days,
     Engine,
     Finding,
+    Temps,
     backtest,
     group_by_day,
+    group_temps,
 )
 from .messages import format_message, format_title
 
@@ -123,6 +126,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self._state: dict[str, Any] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self.days: Days = {}
+        self.temps: Temps | None = None
 
     # ------------------------------------------------------------- config
 
@@ -232,6 +236,35 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         ]
         return group_by_day(samples), len(samples)
 
+    async def async_fetch_temps(self, days_back: int) -> Temps | None:
+        """Hourly mean outdoor temperature per local day (optional)."""
+        entity_id = self.options.get(CONF_TEMPERATURE_ENTITY)
+        if not entity_id:
+            return None
+        end = dt_util.utcnow()
+        start = (end - timedelta(days=days_back)).replace(minute=0, second=0, microsecond=0)
+        try:
+            result = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                start,
+                end,
+                {entity_id},
+                "hour",
+                {"temperature": "°C"},
+                {"mean"},
+            )
+        except Exception as err:  # noqa: BLE001 - temperature is optional
+            _LOGGER.warning("%s: temperature statistics unavailable: %s", self.monitor_name, err)
+            return None
+        rows = result.get(entity_id, [])
+        samples = [
+            (dt_util.as_local(dt_util.utc_from_timestamp(float(r["start"]))), float(r["mean"]))
+            for r in rows
+            if r.get("mean") is not None
+        ]
+        return group_temps(samples) if samples else None
+
     # ------------------------------------------------------------- update
 
     def _paused_now(self) -> bool:
@@ -264,10 +297,13 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         if not sources:
             return WattWatchData(status=STATUS_NO_DATA, analysis=None, sources=sources)
         self.days, count = await self.async_fetch_days(sources, HISTORY_DAYS)
+        self.temps = await self.async_fetch_temps(HISTORY_DAYS)
         if count == 0:
             return WattWatchData(status=STATUS_NO_DATA, analysis=None, sources=sources, hours_of_data=0)
 
-        analysis = self.engine().analyse(self.days, now, self._excluded_days())
+        analysis = await self.hass.async_add_executor_job(
+            self.engine().analyse, self.days, now, self._excluded_days(), self.temps
+        )
         last_alert = self._state.get("last_alert")
         if not paused:
             await self._handle_findings(analysis.findings)
@@ -352,9 +388,10 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         """Which alerts the current settings would have given in the last days."""
         sources = await self.async_sources()
         days, _ = await self.async_fetch_days(sources, days_back + HISTORY_DAYS)
+        temps = await self.async_fetch_temps(days_back + HISTORY_DAYS)
         now = dt_util.now().replace(minute=EVAL_MINUTE, second=0, microsecond=0)
         start = now - timedelta(days=days_back)
         found = await self.hass.async_add_executor_job(
-            backtest, self.engine(), days, start, now, self._excluded_days()
+            backtest, self.engine(), days, start, now, self._excluded_days(), temps
         )
         return [f.as_dict() for f in found]
