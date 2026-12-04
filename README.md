@@ -38,7 +38,12 @@ For each monitor you can set:
 - **Discount**: known loads that are subtracted before the analysis. For example, discount an EV charger so that charging the car at night is not reported. The charger can have its own monitor.
 - **Notifications** (optional): any `notify` service. On phones (`mobile_app_*`) the notification has a *Snooze 24h* button.
 - **Pause entity** (optional): for example a holiday or guests switch. While it is on, nothing is reported, and those days are not used for learning.
+- **Outdoor temperature** (optional): explains heating and cooling. A cold day is only an anomaly if consumption is above what is normal *for that temperature*. WattWatch fits a robust line (consumption vs temperature) on recent history and only uses it when it clearly explains the data. It uses the coldest half of the last 24 hours, so a sensor that gets direct sun during the day still works.
 - **Sensitivity**: *Low* (the default) gives few, trustworthy alerts; *Normal* and *High* give more.
+
+### Data quality
+
+WattWatch is only as good as the statistics it reads. Prefer energy sensors that only ever increase (lifetime counters) over "today" sensors that reset every day. Some integrations reset their "today" sensor at odd times and the day's energy is then counted twice. *Download diagnostics* includes the hourly series it used, so such spikes are easy to spot.
 
 ## Entities per monitor
 
@@ -50,7 +55,7 @@ For each monitor you can set:
 | Deviation today | consumption so far vs normal so far (%) |
 | Base load | last night's base load (W), with the normal value as an attribute |
 | Confidence | how much the monitor trusts what it learned (%) |
-| Snooze notifications 24h / Evaluate now | buttons |
+| Snooze notifications 24h / Evaluate now / Send test notification | buttons |
 
 ## Event
 
@@ -77,4 +82,6 @@ data:
 ## Roadmap
 
 - v0.2: unusual hour (e.g. a peak at 4am), appliances by cycles (longer or bigger cycles, on for too long), duty cycle of always-on devices (fridge, freezer).
-- v0.3: outdoor temperature as a factor for heating and cooling, an "it's normal" button that teaches the monitor, a dashboard card.
+- v0.3: an "it's normal" button that teaches the monitor, a dashboard card.
+- v0.4: number of people at home as a factor.
+- v0.5: a panel page (like RoomMind) with all monitors, charts and settings.

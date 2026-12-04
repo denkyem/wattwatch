@@ -364,6 +364,20 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         )
         if snoozed:
             return
+        await self._send(title, message, language)
+
+    async def async_test_notification(self) -> None:
+        """Send a sample alert to the configured targets (no event is fired)."""
+        language = self.hass.config.language or "en"
+        pt = language.startswith("pt")
+        message = (
+            "Notificação de teste do WattWatch. Se a estás a ver, os alertas deste monitor chegam aqui."
+            if pt
+            else "WattWatch test notification. If you can see this, alerts from this monitor arrive here."
+        )
+        await self._send(format_title(self.monitor_name, language), message, language)
+
+    async def _send(self, title: str, message: str, language: str) -> None:
         for service in self.options.get(CONF_NOTIFY) or []:
             data: dict[str, Any] = {"title": title, "message": message}
             if service.startswith("mobile_app_"):

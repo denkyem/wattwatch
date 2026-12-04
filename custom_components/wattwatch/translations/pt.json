@@ -143,6 +143,9 @@
       },
       "refresh": {
         "name": "Avaliar agora"
+      },
+      "test_notification": {
+        "name": "Enviar notificação de teste"
       }
     }
   }

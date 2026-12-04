@@ -1,13 +1,43 @@
 {
   "entity": {
     "sensor": {
-      "status": {"default": "mdi:eye-check", "state": {"learning": "mdi:school", "anomaly": "mdi:alert", "paused": "mdi:pause-circle", "no_data": "mdi:database-off"}},
-      "expected_today": {"default": "mdi:chart-bell-curve"},
-      "deviation_today": {"default": "mdi:delta"},
-      "base_load": {"default": "mdi:power-sleep"},
-      "confidence": {"default": "mdi:gauge"}
+      "status": {
+        "default": "mdi:eye-check",
+        "state": {
+          "learning": "mdi:school",
+          "anomaly": "mdi:alert",
+          "paused": "mdi:pause-circle",
+          "no_data": "mdi:database-off"
+        }
+      },
+      "expected_today": {
+        "default": "mdi:chart-bell-curve"
+      },
+      "deviation_today": {
+        "default": "mdi:delta"
+      },
+      "base_load": {
+        "default": "mdi:power-sleep"
+      },
+      "confidence": {
+        "default": "mdi:gauge"
+      }
     },
-    "binary_sensor": {"anomaly": {"default": "mdi:flash-alert"}},
-    "button": {"snooze": {"default": "mdi:bell-sleep"}, "refresh": {"default": "mdi:refresh"}}
+    "binary_sensor": {
+      "anomaly": {
+        "default": "mdi:flash-alert"
+      }
+    },
+    "button": {
+      "snooze": {
+        "default": "mdi:bell-sleep"
+      },
+      "refresh": {
+        "default": "mdi:refresh"
+      },
+      "test_notification": {
+        "default": "mdi:bell-ring"
+      }
+    }
   }
 }

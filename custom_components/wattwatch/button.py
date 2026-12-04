@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -14,7 +15,13 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: WattWatchConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities([SnoozeButton(coordinator, "snooze"), RefreshButton(coordinator, "refresh")])
+    async_add_entities(
+        [
+            SnoozeButton(coordinator, "snooze"),
+            RefreshButton(coordinator, "refresh"),
+            TestNotificationButton(coordinator, "test_notification"),
+        ]
+    )
 
 
 class SnoozeButton(WattWatchEntity, ButtonEntity):
@@ -29,3 +36,12 @@ class RefreshButton(WattWatchEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_refresh()
+
+
+class TestNotificationButton(WattWatchEntity, ButtonEntity):
+    """Send a sample notification to the configured targets."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_test_notification()
