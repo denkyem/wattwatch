@@ -439,8 +439,10 @@ class Engine:
         p95 = sums[min(len(sums) - 1, int(len(sums) * 0.95))]
         med, sig = robust_stats(sums, [1.0] * len(sums))
         sig = max(sig, 0.05 * med, 0.02)
-        margin = max(0.3, 0.4 * t.abs_kwh)
-        triggered = actual > p95 * (1 + t.rel / 2) and actual - p95 >= margin and (actual - med) / sig >= t.z
+        # Something left on means hundreds of watts for hours (an oven, a heater):
+        # at least ~500 W more than the empty home's usual peak on low sensitivity.
+        margin = max(0.5, t.abs_kwh)
+        triggered = actual > p95 * (1 + t.rel) and actual - p95 >= margin and (actual - med) / sig >= t.z
         return {"actual": actual, "expected": p95, "triggered": triggered, "away_samples": len(sums)}
 
     # --- hour of day --------------------------------------------------------
