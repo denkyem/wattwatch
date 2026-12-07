@@ -4,6 +4,38 @@ WattWatch learns how much energy your home (or any device) normally uses and tel
 
 It learns from the **long-term statistics Home Assistant already keeps**. If you have history, it is confident on day one. New sensors go through a learning period, and the *Confidence* sensor shows how far along it is.
 
+## Installation
+
+Requires Home Assistant 2025.8 or newer, with the recorder (on by default). The Energy dashboard is optional; it is only needed to watch the home's consumption as the dashboard computes it.
+
+### With HACS (recommended)
+
+1. In HACS, open the menu (⋮) → **Custom repositories**.
+2. Add `https://github.com/denkyem/wattwatch` with the type **Integration**.
+3. Search for **WattWatch**, open it and choose **Download**.
+4. Restart Home Assistant.
+
+HACS then offers new versions as they are released.
+
+### By hand
+
+1. Download the latest release from the [Releases page](https://github.com/denkyem/wattwatch/releases) (or the repository as a zip).
+2. Copy the folder `custom_components/wattwatch` into the `custom_components` folder of your Home Assistant configuration (create it if it does not exist), so you end up with `config/custom_components/wattwatch/manifest.json`.
+3. Restart Home Assistant.
+
+To update, replace that folder with the new one and restart.
+
+### Add a monitor
+
+**Settings → Devices & services → Add integration → WattWatch**, then choose:
+
+- **Home consumption (from the Energy dashboard)**, or
+- **Devices or energy sensors**, for a flat, a sub-meter or a single appliance.
+
+Add one monitor per thing to watch. The **WattWatch** page appears in the sidebar after the restart, and the dashboard card is available as `custom:wattwatch-card` (see below). Both are served by the integration, so there is nothing else to install.
+
+To remove WattWatch, delete its monitors in **Settings → Devices & services**, then remove it in HACS (or delete the folder) and restart.
+
 ## Kinds of monitor
 
 | Kind | For | Detectors |
@@ -52,9 +84,9 @@ For each monitor you can set:
 - **Notifications** (optional): any `notify` service. On phones (`mobile_app_*`) the notification has a *Snooze 24h* button.
 - **Pause entity** (optional): for example a guests switch. While it is on, nothing is reported, and those days are not used for learning.
 - **Holiday calendar** and **word in the event title** (optional): days with an event whose title contains the word (default *Vacation*, or *Férias* in Portuguese; case and accents do not matter) are holidays. See [Holidays](#holidays).
-- **Outdoor temperature** (optional): explains heating and cooling. A cold day is only an anomaly if consumption is above what is normal *for that temperature*. WattWatch fits a robust line (consumption vs temperature) on recent history and only uses it when it clearly explains the data. It uses the coldest half of the last 24 hours, so a sensor that gets direct sun during the day still works.
+- **Outdoor temperature** (optional): explains heating and cooling. A cold day is only an anomaly if consumption is above what is normal *for that temperature*. WattWatch fits a robust line (consumption vs temperature) on recent history and only uses it when it clearly explains the data. It uses the coldest half of the last 24 hours, so a sensor that gets direct sun during the day still works. The page shows temperatures in the unit Home Assistant is set to (°C or °F).
 - **People who count** (optional): `person`, `device_tracker` or presence `binary_sensor` entities. Each day is compared with recent days of similar occupancy (who was home, and for how long), so a weekend with everyone in is compared with others like it. It also enables the **home empty** alert.
-- **Sensitivity**: *Low* (the default) gives few, trustworthy alerts; *Normal* and *High* give more.
+- **Sensitivity**: *Low* (the default) gives few, trustworthy alerts; *Normal* and *High* give more. Every limit it sets can be changed by hand (see below).
 
 ### Data quality
 

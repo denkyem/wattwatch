@@ -19,7 +19,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = "/wattwatch_static/wattwatch-card.js"
 CARD_VERSION = "0.6.0"
 PANEL_URL = "/wattwatch_static/wattwatch-panel.js"
-PANEL_VERSION = "0.6.0"
+PANEL_VERSION = "0.6.1"
 PANEL_PATH = "wattwatch"
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]

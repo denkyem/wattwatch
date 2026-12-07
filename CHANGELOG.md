@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — 2026-12-07
+
+- Temperatures on the page and in the attributes follow Home Assistant's unit system (°C or °F); the effect is shown per degree of that unit.
+- README: installation (HACS and by hand), adding a monitor, removing.
+
 ## 0.6.0 — 2026-12-07
 
 - **Holidays from a calendar**: per monitor, a calendar and a word in the event title (default *Vacation* / *Férias*). On holiday days "more than normal" (day, hour, base load) is not reported and those days are left out of learning; the home-empty and always-on-stopped alerts go on. *Cycles* monitors are not affected, so an appliance set to start as you leave is still watched.

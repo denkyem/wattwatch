@@ -905,6 +905,17 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
 
     # -------------------------------------------------------------- panel
 
+    def display_temperature(self) -> dict[str, Any]:
+        """Temperature and its effect in the unit Home Assistant is set to (the model works in °C)."""
+        a = self.data.analysis if self.data else None
+        unit = self.hass.config.units.temperature_unit
+        temp = a.temperature if a else None
+        slope = a.temperature_slope if a else None
+        if unit == "°F":
+            temp = None if temp is None else round(temp * 9 / 5 + 32, 1)
+            slope = None if slope is None else round(slope * 5 / 9, 4)  # kWh per °F
+        return {"temperature": temp, "kwh_per_degree": slope, "temperature_unit": unit}
+
     @property
     def history(self) -> list[dict[str, Any]]:
         return list(self._state.get("history", []))
@@ -978,9 +989,8 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
                 {"id": eid, "name": (st.name if (st := self.hass.states.get(eid)) else eid)}
                 for eid in (o.get(CONF_AWAY_IGNORE) or [])
             ],
-            "temperature": a.temperature if a else None,
+            **self.display_temperature(),
             "uses_temperature": a.uses_temperature if a else False,
-            "kwh_per_degree": a.temperature_slope if a else None,
             "uses_occupancy": a.uses_occupancy if a else False,
             "sensitivity": o.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY),
             "limits": a.limits if a else {},

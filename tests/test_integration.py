@@ -319,3 +319,24 @@ async def test_options_flow_holiday_and_ignore_list(hass: HomeAssistant) -> None
     assert result["data"]["away_ignore_entities"] == ["sensor.loica_energy"]
     await hass.async_block_till_done()
     assert entry.runtime_data.ignored is not None  # fetched on reload
+
+
+async def test_temperature_shown_in_fahrenheit(recorder_mock, hass: HomeAssistant) -> None:
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+    from custom_components.wattwatch.engine import Analysis
+
+    await _import(hass, "sensor.house_energy", 50)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Home",
+        data={"source": "entities", "name": "Home", "kind": "total", "energy_entities": ["sensor.house_energy"], "sensitivity": "low"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    coordinator.data.analysis = Analysis(now=dt_util.now(), temperature=10.0, temperature_slope=-0.45)
+    assert coordinator.display_temperature() == {"temperature": 10.0, "kwh_per_degree": -0.45, "temperature_unit": "°C"}
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    assert coordinator.display_temperature() == {"temperature": 50.0, "kwh_per_degree": -0.25, "temperature_unit": "°F"}

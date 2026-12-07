@@ -57,8 +57,8 @@ const TXT = {
     l_sensitivity: "Sensitivity",
     sens_low: "Low", sens_normal: "Normal", sens_high: "High",
     l_temperature: "Outdoor temperature",
-    l_temp_uses: "{s} kWh more per degree colder (now {t} °C)",
-    l_temp_flat: "Configured, no effect found (now {t} °C)",
+    l_temp_uses: "{s} kWh more per degree colder (now {t} {u})",
+    l_temp_flat: "Configured, no effect found (now {t} {u})",
     l_people: "People",
     l_people_home: "home",
     l_people_away: "away",
@@ -148,8 +148,8 @@ const TXT = {
     l_sensitivity: "Sensibilidade",
     sens_low: "Baixa", sens_normal: "Normal", sens_high: "Alta",
     l_temperature: "Temperatura exterior",
-    l_temp_uses: "Mais {s} kWh por cada grau a menos (agora {t} °C)",
-    l_temp_flat: "Configurada, sem efeito visível (agora {t} °C)",
+    l_temp_uses: "Mais {s} kWh por cada grau a menos (agora {t} {u})",
+    l_temp_flat: "Configurada, sem efeito visível (agora {t} {u})",
     l_people: "Pessoas",
     l_people_home: "em casa",
     l_people_away: "fora",
@@ -930,8 +930,8 @@ class WattWatchPanel extends HTMLElement {
       rows.push([
         this._t("l_temperature"),
         d.uses_temperature && d.kwh_per_degree
-          ? this._t("l_temp_uses", { s: this._num(Math.abs(d.kwh_per_degree), 2), t })
-          : this._t("l_temp_flat", { t }),
+          ? this._t("l_temp_uses", { s: this._num(Math.abs(d.kwh_per_degree), 2), t, u: d.temperature_unit || "°C" })
+          : this._t("l_temp_flat", { t, u: d.temperature_unit || "°C" }),
       ]);
     }
     if ((d.people || []).length) {
