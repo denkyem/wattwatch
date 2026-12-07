@@ -1121,6 +1121,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
                 for pid in (o.get(CONF_OCCUPANCY) or [])
             ],
             "temperature_entity": o.get(CONF_TEMPERATURE_ENTITY),
+            "temperature_location": o.get(CONF_TEMPERATURE_LOCATION, "outdoor"),
             "holiday_calendar": o.get(CONF_HOLIDAY_CALENDAR) if self.uses_holidays else None,
             "holiday_keyword": (o.get(CONF_HOLIDAY_KEYWORD) or default_holiday_keyword(self.hass.config.language))
             if self.uses_holidays

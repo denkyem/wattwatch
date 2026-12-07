@@ -1,5 +1,5 @@
 /* WattWatch sidebar page: every monitor, what it learned, and the alerts it sent. */
-const WWP_VERSION = "0.7.0";
+const WWP_VERSION = "0.7.2";
 
 const TXT = {
   en: {
@@ -56,9 +56,11 @@ const TXT = {
     l_confidence: "Confidence",
     l_sensitivity: "Sensitivity",
     sens_low: "Low", sens_normal: "Normal", sens_high: "High",
-    l_temperature: "Outdoor temperature",
-    l_temp_uses: "{s} kWh more per degree colder (now {t} {u})",
-    l_temp_flat: "Configured, no effect found (now {t} {u})",
+    l_temperature_outdoor: "Outdoor temperature",
+    l_temperature_appliance: "Temperature next to the appliance",
+    l_temp_uses_cold: "{s} kWh more a day per degree colder (now {t} {u})",
+    l_temp_uses_warm: "{s} kWh more a day per degree warmer (now {t} {u})",
+    l_temp_flat: "No visible effect on the daily consumption (now {t} {u})",
     l_people: "People",
     l_people_home: "home",
     l_people_away: "away",
@@ -89,7 +91,7 @@ const TXT = {
     excluded: "paused, not used",
     excluded_holiday: "holiday, not used",
     l_holidays: "Holidays",
-    l_holidays_v: "Events with “{k}” in {c}. {n} days left out of what is normal.",
+    l_holidays_v: "Events with “{k}” in the calendar {c}. {n} days left out of what is normal.",
     l_holidays_now: "On holiday now: only the safety alerts (home empty, device stopped).",
     l_ignore: "Not counted with the home empty",
     drift: "Slow wear",
@@ -161,9 +163,11 @@ const TXT = {
     l_confidence: "Confiança",
     l_sensitivity: "Sensibilidade",
     sens_low: "Baixa", sens_normal: "Normal", sens_high: "Alta",
-    l_temperature: "Temperatura exterior",
-    l_temp_uses: "Mais {s} kWh por cada grau a menos (agora {t} {u})",
-    l_temp_flat: "Configurada, sem efeito visível (agora {t} {u})",
+    l_temperature_outdoor: "Temperatura exterior",
+    l_temperature_appliance: "Temperatura junto ao aparelho",
+    l_temp_uses_cold: "Mais {s} kWh por dia por cada grau a menos (agora {t} {u})",
+    l_temp_uses_warm: "Mais {s} kWh por dia por cada grau a mais (agora {t} {u})",
+    l_temp_flat: "Sem efeito visível no consumo diário (agora {t} {u})",
     l_people: "Pessoas",
     l_people_home: "em casa",
     l_people_away: "fora",
@@ -194,7 +198,7 @@ const TXT = {
     excluded: "em pausa, não usado",
     excluded_holiday: "férias, não usado",
     l_holidays: "Férias",
-    l_holidays_v: "Eventos com “{k}” em {c}. {n} dias ficam fora do que é normal.",
+    l_holidays_v: "Eventos com “{k}” no calendário {c}. {n} dias ficam fora do que é normal.",
     l_holidays_now: "De férias agora: só os alertas de segurança (casa vazia, equipamento parado).",
     l_ignore: "Não contam com a casa vazia",
     drift: "Degradação lenta",
@@ -1002,9 +1006,13 @@ class WattWatchPanel extends HTMLElement {
     if (d.temperature_entity && d.kind !== "cycles") {
       const t = d.temperature === null || d.temperature === undefined ? "–" : this._num(d.temperature);
       rows.push([
-        this._t("l_temperature"),
+        this._t(d.temperature_location === "appliance" ? "l_temperature_appliance" : "l_temperature_outdoor"),
         d.uses_temperature && d.kwh_per_degree
-          ? this._t("l_temp_uses", { s: this._num(Math.abs(d.kwh_per_degree), 2), t, u: d.temperature_unit || "°C" })
+          ? this._t(d.kwh_per_degree < 0 ? "l_temp_uses_cold" : "l_temp_uses_warm", {
+              s: this._num(Math.abs(d.kwh_per_degree), 2),
+              t,
+              u: d.temperature_unit || "°C",
+            })
           : this._t("l_temp_flat", { t, u: d.temperature_unit || "°C" }),
       ]);
     }

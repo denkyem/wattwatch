@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 — 2026-12-07
+
+- Texts: the temperature row on the page says where it is measured (outdoors or next to the appliance) and whether consumption goes up with cold or with heat (fridges); clearer description of the temperature option; "in the calendar" for holidays.
+
 ## 0.7.1 — 2026-12-07
 
 - Slow wear: adding or changing the temperature sensor now fills in the temperature of every stored day (not only the last weeks), so last year's comparison is corrected too.
