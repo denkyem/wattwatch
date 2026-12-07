@@ -18,7 +18,10 @@ from .const import (
     CONF_ADV_DAILY_KWH,
     CONF_ADV_HOME_W,
     CONF_ADV_STOPPED_H,
+    CONF_AWAY_IGNORE,
     CONF_ENERGY_ENTITIES,
+    CONF_HOLIDAY_CALENDAR,
+    CONF_HOLIDAY_KEYWORD,
     CONF_KIND,
     CONF_EXCLUDE_ENTITIES,
     CONF_NAME,
@@ -37,7 +40,7 @@ from .const import (
     SOURCE_ENERGY_HOME,
     SOURCE_ENTITIES,
 )
-from .coordinator import async_energy_prefs
+from .coordinator import async_energy_prefs, default_holiday_keyword
 
 # Form-only fields: Energy dashboard devices are offered in their own list
 # and merged with the free entity picks when saved.
@@ -116,6 +119,10 @@ def _schema(hass: HomeAssistant, source: str, dashboard: dict[str, str], current
     fields[pause_key] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["input_boolean", "binary_sensor", "switch"])
     )
+    cal_key = vol.Optional(CONF_HOLIDAY_CALENDAR, description={"suggested_value": current.get(CONF_HOLIDAY_CALENDAR)})
+    fields[cal_key] = selector.EntitySelector(selector.EntitySelectorConfig(domain="calendar"))
+    keyword = current.get(CONF_HOLIDAY_KEYWORD) or default_holiday_keyword(hass.config.language)
+    fields[vol.Optional(CONF_HOLIDAY_KEYWORD, description={"suggested_value": keyword})] = selector.TextSelector()
     fields[vol.Required(CONF_SENSITIVITY, default=current.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY))] = (
         selector.SelectSelector(
             selector.SelectSelectorConfig(
@@ -143,6 +150,10 @@ def _clean(source: str, user_input: dict[str, Any]) -> tuple[dict[str, Any], str
         data[CONF_TEMPERATURE_ENTITY] = user_input[CONF_TEMPERATURE_ENTITY]
     if user_input.get(CONF_PAUSE_ENTITY):
         data[CONF_PAUSE_ENTITY] = user_input[CONF_PAUSE_ENTITY]
+    if user_input.get(CONF_HOLIDAY_CALENDAR):
+        data[CONF_HOLIDAY_CALENDAR] = user_input[CONF_HOLIDAY_CALENDAR]
+        if (user_input.get(CONF_HOLIDAY_KEYWORD) or "").strip():
+            data[CONF_HOLIDAY_KEYWORD] = user_input[CONF_HOLIDAY_KEYWORD].strip()
     if source == SOURCE_ENTITIES:
         data[CONF_KIND] = user_input.get(CONF_KIND, DEFAULT_KIND)
         if user_input.get(CONF_POWER_ENTITY):
@@ -248,12 +259,21 @@ class WattWatchOptionsFlow(OptionsFlow):
         if user_input is not None or not keys:
             for key in ADV_SELECTORS:
                 data.pop(key, None)
+            data.pop(CONF_AWAY_IGNORE, None)
             for key in keys:
                 value = (user_input or {}).get(key)
                 if value not in (None, ""):
                     data[key] = value
+            if kind == "total" and (user_input or {}).get(CONF_AWAY_IGNORE):
+                data[CONF_AWAY_IGNORE] = user_input[CONF_AWAY_IGNORE]
+            elif user_input is None and kind == "total" and current.get(CONF_AWAY_IGNORE):
+                data[CONF_AWAY_IGNORE] = current[CONF_AWAY_IGNORE]
             return self.async_create_entry(data=data)
         fields: dict[Any, Any] = {}
+        if kind == "total":
+            fields[vol.Optional(CONF_AWAY_IGNORE, default=current.get(CONF_AWAY_IGNORE) or [])] = selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor", device_class="energy", multiple=True)
+            )
         for key in keys:
             lo, hi, step, unit = ADV_SELECTORS[key]
             fields[vol.Optional(key, description={"suggested_value": current.get(key)})] = selector.NumberSelector(

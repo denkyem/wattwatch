@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — 2026-12-07
+
+- **Holidays from a calendar**: per monitor, a calendar and a word in the event title (default *Vacation* / *Férias*). On holiday days "more than normal" (day, hour, base load) is not reported and those days are left out of learning; the home-empty and always-on-stopped alerts go on. *Cycles* monitors are not affected, so an appliance set to start as you leave is still watched.
+- New status `holiday` and `on_holiday` attribute; the card, the page and the 14-day chart show holidays.
+- **Appliances that may run while nobody is home** (Advanced step, total monitors): their consumption is subtracted for the home-empty alert, so a dishwasher set to start later is not taken for something left on.
+
 ## 0.5.1 — 2026-12-04
 
 - The page shows an error message instead of an empty box when a monitor's details can't be loaded.

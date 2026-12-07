@@ -17,6 +17,9 @@ CONF_TEMPERATURE_ENTITY: Final = "temperature_entity"
 CONF_KIND: Final = "kind"
 CONF_POWER_ENTITY: Final = "power_entity"
 CONF_OCCUPANCY: Final = "occupancy_entities"
+CONF_HOLIDAY_CALENDAR: Final = "holiday_calendar"
+CONF_HOLIDAY_KEYWORD: Final = "holiday_keyword"
+CONF_AWAY_IGNORE: Final = "away_ignore_entities"  # appliances that may run while nobody is home
 
 # Advanced limits (options flow). Empty = from the sensitivity.
 CONF_ADV_AWAY_W: Final = "away_extra_w"
@@ -61,5 +64,6 @@ STATUS_LEARNING: Final = "learning"
 STATUS_MONITORING: Final = "monitoring"
 STATUS_ANOMALY: Final = "anomaly"
 STATUS_PAUSED: Final = "paused"
+STATUS_HOLIDAY: Final = "holiday"
 STATUS_NO_DATA: Final = "no_data"
-STATUSES: Final = [STATUS_LEARNING, STATUS_MONITORING, STATUS_ANOMALY, STATUS_PAUSED, STATUS_NO_DATA]
+STATUSES: Final = [STATUS_LEARNING, STATUS_MONITORING, STATUS_ANOMALY, STATUS_HOLIDAY, STATUS_PAUSED, STATUS_NO_DATA]

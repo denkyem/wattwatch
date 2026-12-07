@@ -20,6 +20,8 @@
           "occupancy_entities": "People who count (optional)",
           "temperature_entity": "Outdoor temperature (optional)",
           "pause_entity": "Pause while this entity is on (optional)",
+          "holiday_calendar": "Holiday calendar (optional)",
+          "holiday_keyword": "Word in the event title",
           "sensitivity": "Sensitivity"
         },
         "data_description": {
@@ -29,6 +31,8 @@
           "occupancy_entities": "People (or presence sensors) whose being home explains consumption. Each day is compared with days of similar occupancy, and you are warned when the home is empty but consumption is high.",
           "temperature_entity": "Explains heating/cooling: a cold day is only an anomaly if consumption is above what is normal for that temperature. Uses the sensor's long-term statistics.",
           "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
+          "holiday_calendar": "On days with an event whose title contains the word below, \"more than normal\" is not reported and those days are not learned from. The safety alerts go on: home empty with consumption up, and an always-on device that stops. Monitors of type 'Cycles' are not affected.",
+          "holiday_keyword": "E.g. Vacation. Upper case and accents do not matter.",
           "sensitivity": "Low gives few, trustworthy alerts."
         }
       },
@@ -46,6 +50,8 @@
           "occupancy_entities": "People who count (optional)",
           "temperature_entity": "Outdoor temperature (optional)",
           "pause_entity": "Pause while this entity is on (optional)",
+          "holiday_calendar": "Holiday calendar (optional)",
+          "holiday_keyword": "Word in the event title",
           "sensitivity": "Sensitivity"
         },
         "data_description": {
@@ -59,6 +65,8 @@
           "occupancy_entities": "People (or presence sensors) whose being home explains consumption. Each day is compared with days of similar occupancy, and you are warned when the home is empty but consumption is high.",
           "temperature_entity": "Explains heating/cooling: a cold day is only an anomaly if consumption is above what is normal for that temperature. Uses the sensor's long-term statistics.",
           "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
+          "holiday_calendar": "On days with an event whose title contains the word below, \"more than normal\" is not reported and those days are not learned from. The safety alerts go on: home empty with consumption up, and an always-on device that stops. Monitors of type 'Cycles' are not affected.",
+          "holiday_keyword": "E.g. Vacation. Upper case and accents do not matter.",
           "sensitivity": "Low gives few, trustworthy alerts."
         }
       }
@@ -90,6 +98,8 @@
           "occupancy_entities": "People who count (optional)",
           "temperature_entity": "Outdoor temperature (optional)",
           "pause_entity": "Pause while this entity is on (optional)",
+          "holiday_calendar": "Holiday calendar (optional)",
+          "holiday_keyword": "Word in the event title",
           "sensitivity": "Sensitivity"
         },
         "data_description": {
@@ -103,13 +113,16 @@
           "occupancy_entities": "People (or presence sensors) whose being home explains consumption. Each day is compared with days of similar occupancy, and you are warned when the home is empty but consumption is high.",
           "temperature_entity": "Explains heating/cooling: a cold day is only an anomaly if consumption is above what is normal for that temperature. Uses the sensor's long-term statistics.",
           "pause_entity": "E.g. a holiday or guests switch. Those days are not learned from and nothing is reported.",
+          "holiday_calendar": "On days with an event whose title contains the word below, \"more than normal\" is not reported and those days are not learned from. The safety alerts go on: home empty with consumption up, and an always-on device that stops. Monitors of type 'Cycles' are not affected.",
+          "holiday_keyword": "E.g. Vacation. Upper case and accents do not matter.",
           "sensitivity": "Low gives few, trustworthy alerts."
         }
       },
       "advanced": {
-        "title": "Advanced: limits",
+        "title": "Advanced",
         "description": "Optional. Leave a field empty to use the value of the chosen sensitivity. The limits in use are shown in the 'limits' attribute of the Status sensor.",
         "data": {
+          "away_ignore_entities": "Appliances that may run while nobody is home",
           "away_extra_w": "Minimum extra with the home empty",
           "home_extra_w": "Minimum extra with people home (unusual hour)",
           "daily_extra_kwh": "Minimum extra in a day",
@@ -118,6 +131,7 @@
           "cycle_limit_minutes": "Warn when running longer than"
         },
         "data_description": {
+          "away_ignore_entities": "E.g. a dishwasher or washing machine set to start later. Their consumption does not count for the 'home empty' alert. Leave heaters and the oven out: leaving them on is what that alert is for.",
           "away_extra_w": "Extra power, for 2 hours, over the empty home's usual peak.",
           "home_extra_w": "Extra power over normal for that time of day, for 2 hours in a row.",
           "daily_extra_kwh": "Extra energy over normal by that time of day.",
@@ -159,7 +173,8 @@
           "monitoring": "Monitoring",
           "anomaly": "Anomaly",
           "paused": "Paused",
-          "no_data": "No data"
+          "no_data": "No data",
+          "holiday": "On holiday"
         }
       },
       "expected_today": {

@@ -18,6 +18,8 @@ const TXT = {
     st_anomaly: "Out of the ordinary",
     st_learning: "Learning {p}%",
     st_paused: "Paused",
+    st_holiday: "On holiday",
+    holiday_n: { one: ", 1 in holiday mode", other: ", {n} in holiday mode" },
     st_no_data: "No data",
     snoozed_until: "Notifications snoozed until {t}",
     row_total: "{a} kWh today, normal {e}",
@@ -85,6 +87,11 @@ const TXT = {
     night_tip: "Night of {d}: {a} W, normal {e}",
     cycle_tip: "{d}: {m} min, {k} kWh",
     excluded: "paused, not used",
+    excluded_holiday: "holiday, not used",
+    l_holidays: "Holidays",
+    l_holidays_v: "Events with “{k}” in {c}. {n} days left out of what is normal.",
+    l_holidays_now: "On holiday now: only the safety alerts (home empty, device stopped).",
+    l_ignore: "Not counted with the home empty",
   },
   pt: {
     title: "WattWatch",
@@ -102,6 +109,8 @@ const TXT = {
     st_anomaly: "Fora do normal",
     st_learning: "A aprender {p}%",
     st_paused: "Em pausa",
+    st_holiday: "De férias",
+    holiday_n: { one: ", 1 em modo férias", other: ", {n} em modo férias" },
     st_no_data: "Sem dados",
     snoozed_until: "Notificações silenciadas até {t}",
     row_total: "{a} kWh hoje, normal {e}",
@@ -169,6 +178,11 @@ const TXT = {
     night_tip: "Noite de {d}: {a} W, normal {e}",
     cycle_tip: "{d}: {m} min, {k} kWh",
     excluded: "em pausa, não usado",
+    excluded_holiday: "férias, não usado",
+    l_holidays: "Férias",
+    l_holidays_v: "Eventos com “{k}” em {c}. {n} dias ficam fora do que é normal.",
+    l_holidays_now: "De férias agora: só os alertas de segurança (casa vazia, equipamento parado).",
+    l_ignore: "Não contam com a casa vazia",
   },
 };
 
@@ -259,6 +273,7 @@ button { font: inherit; color: inherit; }
 .dot.anomaly { background: var(--ww-alert); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ww-alert) 25%, transparent); }
 .dot.learning, .dot.no_data { background: transparent; border: 1.5px solid var(--ww-muted); }
 .dot.paused { background: var(--ww-muted); }
+.dot.holiday { background: var(--ww-accent); }
 
 .detail { padding: 20px 22px 24px; min-width: 0; }
 .dhead { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
@@ -594,6 +609,8 @@ class WattWatchPanel extends HTMLElement {
     }
     let sub = this._t("summary", { n: ms.length });
     if (learning.length && learning.length < ms.length) sub += this._t("learning_n", { n: learning.length });
+    const away = ms.filter((m) => m.on_holiday).length;
+    if (away) sub += this._t("holiday_n", { n: away });
     if (bad.length) sub = bad.map((m) => m.name).join(", ");
     return `<div class="verdict" style="--v-color:${color}">
       <div class="mark"><ha-icon icon="${icon}"></ha-icon></div>
@@ -812,7 +829,7 @@ class WattWatchPanel extends HTMLElement {
           d: this._day(r.day, { weekday: "short", day: "numeric", month: "short" }),
           a: this._num(r.actual),
           e: r.expected === null ? "–" : this._num(r.expected),
-        }) + (r.excluded ? ` (${this._t("excluded")})` : ""),
+        }) + (r.excluded ? ` (${this._t(r.holiday ? "excluded_holiday" : "excluded")})` : ""),
     }));
     const exp = rows.map((r) => r.expected).filter((v) => v !== null);
     const typical = exp.length ? exp.sort((a, b) => a - b)[Math.floor(exp.length / 2)] : null;
@@ -924,6 +941,16 @@ class WattWatchPanel extends HTMLElement {
           .map((p) => `<span class="${p.home ? "who-home" : ""}">${esc(p.name)}</span> (${esc(this._t(p.home ? "l_people_home" : "l_people_away"))})`)
           .join(", "),
       ]);
+    }
+    if (d.holiday_calendar) {
+      const st = this._hass.states[d.holiday_calendar];
+      const cal = st ? st.attributes.friendly_name || d.holiday_calendar : d.holiday_calendar;
+      let v = esc(this._t("l_holidays_v", { k: d.holiday_keyword, c: cal, n: d.holiday_days ?? 0 }));
+      if (d.on_holiday) v += `<br>${esc(this._t("l_holidays_now"))}`;
+      rows.push([this._t("l_holidays"), v]);
+    }
+    if ((d.away_ignore || []).length) {
+      rows.push([this._t("l_ignore"), d.away_ignore.map((x) => esc(x.name)).join(", ")]);
     }
     const lim = [];
     const order = ["daily_extra_kwh", "home_extra_w", "away_extra_w", "base_extra_w", "stopped_hours"];

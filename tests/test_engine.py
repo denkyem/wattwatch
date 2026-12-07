@@ -445,3 +445,67 @@ def test_chart_data_shapes():
     assert len(data["nights"]) == 15 and data["nights"][-1]["day"] == "2026-03-10"
     exp = sum(h["expected"] for h in data["today"])
     assert abs(exp - sum(PROFILE)) / sum(PROFILE) < 0.1
+
+
+# ----------------------------------------------------------------- holidays (0.6)
+
+
+def test_holiday_hides_more_than_normal():
+    start = date(2026, 1, 1)
+    bad = date(2026, 3, 10)
+    overrides = {(bad, h): (lambda v: v + 2.0) for h in range(8, 15)}
+    days = group_by_day(make_samples(start, 80, overrides=overrides))
+    found = backtest(Engine(), days, datetime(2026, 3, 9), datetime(2026, 3, 12, 23), holidays={bad})
+    assert found == []
+
+
+def test_holiday_days_are_not_learned_from():
+    start = date(2026, 1, 1)
+    holidays = {date(2026, 3, 1) + timedelta(days=i) for i in range(10)}
+    # an empty home for 10 days: almost nothing used
+    overrides = {(d, h): (lambda v: 0.05) for d in holidays for h in range(24)}
+    days = group_by_day(make_samples(start, 80, overrides=overrides))
+    eng = Engine()
+    with_holidays = eng.analyse(days, datetime(2026, 3, 12, 20, 12), holidays=holidays)
+    without = eng.analyse(days, datetime(2026, 3, 12, 20, 12))
+    assert with_holidays.expected_today > without.expected_today
+    assert with_holidays.expected_today > 0.9 * sum(PROFILE)
+
+
+def test_holiday_keeps_the_home_empty_alert():
+    bad = datetime(2026, 3, 19)  # i=77 -> away day
+    days, occ = _occupied_series(
+        80, extra=lambda when, kwh: kwh + 1.2 if when.date() == bad.date() and 10 <= when.hour < 14 else kwh
+    )
+    found = backtest(
+        Engine(), days, datetime(2026, 3, 19), datetime(2026, 3, 19, 23), occupancy=occ, holidays={bad.date()}
+    )
+    assert [f.detector for f in found] == ["away"]
+
+
+def test_holiday_keeps_the_stopped_alert():
+    stop = datetime(2026, 3, 10, 13)
+    days = _fridge(date(2026, 1, 1), 80, stop)
+    res = Engine(kind="always_on").analyse(days, datetime(2026, 3, 10, 15, 12), holidays={date(2026, 3, 10)})
+    assert [f.detector for f in res.findings] == ["stopped"]
+
+
+def test_appliance_allowed_to_run_alone_does_not_count_when_away():
+    bad = datetime(2026, 3, 19)  # i=77 -> away day
+    machine = lambda when: 1.2 if when.date() == bad.date() and 10 <= when.hour < 12 else 0.0  # noqa: E731
+    days, occ = _occupied_series(80, extra=lambda when, kwh: kwh + machine(when))
+    found = backtest(Engine(), days, datetime(2026, 3, 19), datetime(2026, 3, 19, 23), occupancy=occ)
+    assert "away" in [f.detector for f in found]  # the dishwasher looks like something left on
+
+    start = date(2026, 1, 1)
+    ignored = group_by_day(
+        [
+            (datetime(d.year, d.month, d.day, h), machine(datetime(d.year, d.month, d.day, h)))
+            for d in (start + timedelta(days=i) for i in range(80))
+            for h in range(24)
+        ]
+    )
+    found = backtest(
+        Engine(), days, datetime(2026, 3, 19), datetime(2026, 3, 19, 23), occupancy=occ, ignored=ignored
+    )
+    assert "away" not in [f.detector for f in found]

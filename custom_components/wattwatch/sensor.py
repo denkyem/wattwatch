@@ -70,6 +70,7 @@ class StatusSensor(WattWatchEntity, SensorEntity):
             "base_load_normal_w": a.base_load_normal_w if a else None,
             "current_cycle_minutes": coordinator.current_cycle_minutes,
             "people_home": a.people_home if a else None,
+            "on_holiday": coordinator.on_holiday and coordinator.uses_holidays,
             "limits": {
                 **{
                     k: v

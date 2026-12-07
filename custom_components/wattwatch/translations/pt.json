@@ -20,6 +20,8 @@
           "occupancy_entities": "Pessoas que contam (opcional)",
           "temperature_entity": "Temperatura exterior (opcional)",
           "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
+          "holiday_calendar": "Calendário de férias (opcional)",
+          "holiday_keyword": "Palavra no título do evento",
           "sensitivity": "Sensibilidade"
         },
         "data_description": {
@@ -29,6 +31,8 @@
           "occupancy_entities": "Pessoas (ou sensores de presença) cuja presença em casa explica o consumo. Cada dia é comparado com dias de ocupação parecida, e há um alerta quando a casa está vazia e o consumo está alto.",
           "temperature_entity": "Explica o consumo do aquecimento/arrefecimento: um dia frio só é anómalo se o consumo estiver acima do normal para aquele frio. Usa as estatísticas de longo prazo do sensor.",
           "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
+          "holiday_calendar": "Nos dias com um evento cujo título tenha a palavra abaixo, não se avisa de consumo \"acima do normal\" e esses dias não entram na aprendizagem. Os alertas de segurança continuam: casa vazia com consumo a subir e equipamento sempre ligado que pára. Os monitores do tipo 'Ciclos' não são afetados.",
+          "holiday_keyword": "Ex.: Férias. Maiúsculas e acentos não contam.",
           "sensitivity": "Baixa dá poucos alertas, mas certeiros."
         }
       },
@@ -46,6 +50,8 @@
           "occupancy_entities": "Pessoas que contam (opcional)",
           "temperature_entity": "Temperatura exterior (opcional)",
           "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
+          "holiday_calendar": "Calendário de férias (opcional)",
+          "holiday_keyword": "Palavra no título do evento",
           "sensitivity": "Sensibilidade"
         },
         "data_description": {
@@ -59,6 +65,8 @@
           "occupancy_entities": "Pessoas (ou sensores de presença) cuja presença em casa explica o consumo. Cada dia é comparado com dias de ocupação parecida, e há um alerta quando a casa está vazia e o consumo está alto.",
           "temperature_entity": "Explica o consumo do aquecimento/arrefecimento: um dia frio só é anómalo se o consumo estiver acima do normal para aquele frio. Usa as estatísticas de longo prazo do sensor.",
           "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
+          "holiday_calendar": "Nos dias com um evento cujo título tenha a palavra abaixo, não se avisa de consumo \"acima do normal\" e esses dias não entram na aprendizagem. Os alertas de segurança continuam: casa vazia com consumo a subir e equipamento sempre ligado que pára. Os monitores do tipo 'Ciclos' não são afetados.",
+          "holiday_keyword": "Ex.: Férias. Maiúsculas e acentos não contam.",
           "sensitivity": "Baixa dá poucos alertas, mas certeiros."
         }
       }
@@ -90,6 +98,8 @@
           "occupancy_entities": "Pessoas que contam (opcional)",
           "temperature_entity": "Temperatura exterior (opcional)",
           "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
+          "holiday_calendar": "Calendário de férias (opcional)",
+          "holiday_keyword": "Palavra no título do evento",
           "sensitivity": "Sensibilidade"
         },
         "data_description": {
@@ -103,13 +113,16 @@
           "occupancy_entities": "Pessoas (ou sensores de presença) cuja presença em casa explica o consumo. Cada dia é comparado com dias de ocupação parecida, e há um alerta quando a casa está vazia e o consumo está alto.",
           "temperature_entity": "Explica o consumo do aquecimento/arrefecimento: um dia frio só é anómalo se o consumo estiver acima do normal para aquele frio. Usa as estatísticas de longo prazo do sensor.",
           "pause_entity": "Por exemplo um interruptor de férias ou visitas. Esses dias não entram na aprendizagem e nada é reportado.",
+          "holiday_calendar": "Nos dias com um evento cujo título tenha a palavra abaixo, não se avisa de consumo \"acima do normal\" e esses dias não entram na aprendizagem. Os alertas de segurança continuam: casa vazia com consumo a subir e equipamento sempre ligado que pára. Os monitores do tipo 'Ciclos' não são afetados.",
+          "holiday_keyword": "Ex.: Férias. Maiúsculas e acentos não contam.",
           "sensitivity": "Baixa dá poucos alertas, mas certeiros."
         }
       },
       "advanced": {
-        "title": "Avançado: limites",
+        "title": "Avançado",
         "description": "Opcional. Deixa um campo vazio para usar o valor da sensibilidade escolhida. Os limites em uso aparecem no atributo 'limits' do sensor Estado.",
         "data": {
+          "away_ignore_entities": "Equipamentos que podem trabalhar sem ninguém em casa",
           "away_extra_w": "Extra mínimo com a casa vazia",
           "home_extra_w": "Extra mínimo com pessoas em casa (hora fora do padrão)",
           "daily_extra_kwh": "Extra mínimo num dia",
@@ -118,6 +131,7 @@
           "cycle_limit_minutes": "Avisar se ficar ligado mais de"
         },
         "data_description": {
+          "away_ignore_entities": "Ex.: máquina da loiça ou da roupa programada para mais tarde. O consumo deles não conta para o alerta de 'casa vazia'. Deixa de fora aquecedores e forno: deixá-los ligados é precisamente o que esse alerta deve apanhar.",
           "away_extra_w": "Potência a mais, durante 2 horas, do que o pico normal da casa vazia.",
           "home_extra_w": "Potência a mais do que o normal para aquela hora, durante 2 horas seguidas.",
           "daily_extra_kwh": "Energia a mais do que o normal até àquela hora do dia.",
@@ -159,7 +173,8 @@
           "monitoring": "A vigiar",
           "anomaly": "Anomalia",
           "paused": "Em pausa",
-          "no_data": "Sem dados"
+          "no_data": "Sem dados",
+          "holiday": "De férias"
         }
       },
       "expected_today": {

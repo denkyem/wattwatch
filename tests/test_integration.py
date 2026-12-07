@@ -208,3 +208,114 @@ async def test_websocket_panel_commands(recorder_mock, hass: HomeAssistant, hass
     await client.send_json_auto_id({"type": "wattwatch/alerts"})
     msg = await client.receive_json()
     assert msg["success"] and msg["result"]["alerts"] == []
+
+
+def _fake_calendar(hass: HomeAssistant, events: list[dict]) -> list[dict]:
+    from homeassistant.core import ServiceCall, SupportsResponse
+
+    calls: list[dict] = []
+
+    async def get_events(call: ServiceCall):
+        ids = call.data["entity_id"]
+        ids = [ids] if isinstance(ids, str) else list(ids)
+        calls.append({**call.data, "entity_id": ids})
+        return {eid: {"events": events} for eid in ids}
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    return calls
+
+
+async def test_holiday_calendar(recorder_mock, hass: HomeAssistant) -> None:
+    await _import(hass, "sensor.house_energy", 50)
+    today = dt_util.now().date()
+    calls = _fake_calendar(
+        hass,
+        [
+            {"summary": "FERIAS no Algarve", "start": (today - timedelta(days=2)).isoformat(), "end": (today + timedelta(days=3)).isoformat()},
+            {"summary": "Dentista", "start": (today - timedelta(days=10)).isoformat(), "end": (today - timedelta(days=9)).isoformat()},
+        ],
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Casa",
+        data={
+            "source": "entities",
+            "name": "Casa",
+            "kind": "total",
+            "energy_entities": ["sensor.house_energy"],
+            "sensitivity": "low",
+            "holiday_calendar": "calendar.nosso",
+            "holiday_keyword": "Férias",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert calls and calls[0]["entity_id"] == ["calendar.nosso"]
+    assert coordinator.on_holiday
+    assert coordinator.holidays == {today - timedelta(days=i) for i in range(3)} | {today + timedelta(days=i) for i in range(1, 3)}
+    assert coordinator.data.status == "holiday"
+    assert coordinator.summary()["on_holiday"] is True
+    detail = await coordinator.async_detail()
+    assert detail["holiday_days"] == 5
+    assert any(row["holiday"] for row in detail["charts"]["days"])
+
+
+async def test_holiday_calendar_does_not_affect_cycles(recorder_mock, hass: HomeAssistant) -> None:
+    await _import(hass, "sensor.loica_energy", 50)
+    today = dt_util.now().date()
+    calls = _fake_calendar(hass, [{"summary": "Férias", "start": today.isoformat(), "end": (today + timedelta(days=1)).isoformat()}])
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Loiça",
+        data={
+            "source": "entities",
+            "name": "Loiça",
+            "kind": "cycles",
+            "energy_entities": ["sensor.loica_energy"],
+            "power_entity": "sensor.loica_power",
+            "sensitivity": "low",
+            "holiday_calendar": "calendar.nosso",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert calls == []
+    assert entry.runtime_data.data.status != "holiday"
+
+
+async def test_options_flow_holiday_and_ignore_list(hass: HomeAssistant) -> None:
+    await _import(hass, "sensor.house_energy", 50)
+    await _import(hass, "sensor.loica_energy", 50, extra=lambda t, kwh: 0.0)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Casa",
+        data={"source": "entities", "name": "Casa", "kind": "total", "energy_entities": ["sensor.house_energy"], "sensitivity": "low"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "name": "Casa",
+            "kind": "total",
+            "energy_entities": ["sensor.house_energy"],
+            "sensitivity": "low",
+            "holiday_calendar": "calendar.nosso",
+            "holiday_keyword": "  Férias ",
+        },
+    )
+    assert result["step_id"] == "advanced"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"away_ignore_entities": ["sensor.loica_energy"]}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["holiday_calendar"] == "calendar.nosso"
+    assert result["data"]["holiday_keyword"] == "Férias"
+    assert result["data"]["away_ignore_entities"] == ["sensor.loica_energy"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data.ignored is not None  # fetched on reload

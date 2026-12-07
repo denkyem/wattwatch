@@ -50,7 +50,8 @@ For each monitor you can set:
 
 - **Discount**: known loads that are subtracted before the analysis. For example, discount an EV charger so that charging the car at night is not reported. The charger can have its own monitor.
 - **Notifications** (optional): any `notify` service. On phones (`mobile_app_*`) the notification has a *Snooze 24h* button.
-- **Pause entity** (optional): for example a holiday or guests switch. While it is on, nothing is reported, and those days are not used for learning.
+- **Pause entity** (optional): for example a guests switch. While it is on, nothing is reported, and those days are not used for learning.
+- **Holiday calendar** and **word in the event title** (optional): days with an event whose title contains the word (default *Vacation*, or *Férias* in Portuguese; case and accents do not matter) are holidays. See [Holidays](#holidays).
 - **Outdoor temperature** (optional): explains heating and cooling. A cold day is only an anomaly if consumption is above what is normal *for that temperature*. WattWatch fits a robust line (consumption vs temperature) on recent history and only uses it when it clearly explains the data. It uses the coldest half of the last 24 hours, so a sensor that gets direct sun during the day still works.
 - **People who count** (optional): `person`, `device_tracker` or presence `binary_sensor` entities. Each day is compared with recent days of similar occupancy (who was home, and for how long), so a weekend with everyone in is compared with others like it. It also enables the **home empty** alert.
 - **Sensitivity**: *Low* (the default) gives few, trustworthy alerts; *Normal* and *High* give more.
@@ -71,6 +72,7 @@ The sensitivity sets every limit at once. To change a single limit, open the mon
 | Minimum rise of the base load (W) | total, always on | extra watts at night, several nights in a row |
 | Hours stopped before the critical alert (h) | always on | consecutive hours without consumption |
 | Warn when running longer than (min) | cycles | replaces the limit learned from the cycles |
+| Appliances that may run while nobody is home | total | energy sensors (e.g. a dishwasher set to start later) whose consumption does not count for the home-empty alert |
 
 The limits in use are shown in the `limits` attribute of the monitor's Status sensor.
 
@@ -78,7 +80,7 @@ The limits in use are shown in the `limits` attribute of the monitor's Status se
 
 | Entity | |
 |---|---|
-| Status | `learning`, `monitoring`, `anomaly`, `paused`, `no_data` |
+| Status | `learning`, `monitoring`, `anomaly`, `holiday`, `paused`, `no_data` |
 | Anomaly | binary sensor (problem), with the findings and their messages |
 | Expected today | normal full-day consumption for today |
 | Deviation today | consumption so far vs normal so far (%) |
@@ -118,6 +120,22 @@ For each monitor the card shows:
 - what the monitor learned from you;
 - the active alerts, with **It's normal** and **Snooze 24h** buttons.
 
+## Holidays
+
+With a holiday calendar, a home on holiday is watched differently:
+
+| | On holiday days |
+|---|---|
+| More than normal (day, hour, base load) | not reported: an empty home is no reference |
+| Home empty and consumption up | still reported |
+| Always-on device stopped | still reported (critical) |
+| Appliances (cycles) | not affected: an appliance set to start as you leave is watched as usual |
+| Learning | holiday days are left out of what is normal, so the home does not look quiet on your return |
+
+The Status sensor shows `holiday` and has an `on_holiday` attribute. Monitors of kind *Cycles* ignore the calendar.
+
+An appliance set to start after you leave (a dishwasher, a washing machine) can look like something left on. Add its energy sensor to **Appliances that may run while nobody is home** in the Advanced step of the home's monitor: its consumption is then subtracted for the home-empty alert, on holiday or not. Leave heaters and the oven out of that list; leaving them on is what the alert is for.
+
 ## WattWatch page
 
 The integration adds a **WattWatch** page to the sidebar (nothing to install). On top, the same verdict as the card. Two tabs:
@@ -125,10 +143,10 @@ The integration adds a **WattWatch** page to the sidebar (nothing to install). O
 - **Monitors**: the list of monitors on the left, grouped by kind; on the right, the selected monitor:
   - the active alerts, with **It's normal** and **Snooze 24h**;
   - **Today**: consumption per hour against the learned normal (the part clearly above normal is highlighted);
-  - **Last 14 days** (total monitors): each day against its normal, days that alerted in red, paused days in grey;
+  - **Last 14 days** (total monitors): each day against its normal, days that alerted in red, paused and holiday days in grey;
   - **Nights**: the base load of each night against normal;
   - **Recent cycles** (appliances): the length of each cycle, with the typical length and the warning limit;
-  - **What it learned**: history used, confidence, sensitivity, the temperature and people effects, the limits in use, your feedback and the sensors it measures.
+  - **What it learned**: history used, confidence, sensitivity, the temperature and people effects, holidays, the limits in use, your feedback and the sensors it measures.
   - **Evaluate now** and a shortcut to the monitor's settings.
 - **Alerts**: every alert sent, by day, and whether it was marked normal.
 
@@ -167,4 +185,4 @@ data:
 
 ## Roadmap
 
-- v0.6: pause from a calendar (e.g. an all-day "Holidays" event).
+Nothing planned right now. Ideas and issues are welcome.

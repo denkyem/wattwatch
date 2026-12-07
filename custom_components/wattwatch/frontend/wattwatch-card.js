@@ -1,5 +1,5 @@
 /* WattWatch card: one verdict line, active alerts, then one compact row per monitor. */
-const WW_VERSION = "0.3.1";
+const WW_VERSION = "0.6.0";
 
 const T = {
   en: {
@@ -13,6 +13,7 @@ const T = {
     none: "No monitors yet. Add one in Settings → Devices & services → WattWatch.",
     tip_today: "Today until {h}h: {a} kWh, normal {e} kWh", tip_base: "Base load {b} W, normal {n} W",
     tip_cycle: "Typical cycle {t} min, warns after {l} min",
+    tip_holiday: "On holiday: only the safety alerts",
   },
   pt: {
     all_ok: "Tudo normal",
@@ -25,6 +26,7 @@ const T = {
     none: "Ainda não há monitores. Adiciona um em Definições → Dispositivos e serviços → WattWatch.",
     tip_today: "Hoje até às {h}h: {a} kWh, normal {e} kWh", tip_base: "Consumo de base {b} W, normal {n} W",
     tip_cycle: "Ciclo típico {t} min, avisa ao fim de {l} min",
+    tip_holiday: "De férias: só os alertas de segurança",
   },
 };
 
@@ -140,6 +142,7 @@ class WattWatchCard extends HTMLElement {
         tip.push(this._t("tip_base", { b: this._num(a.base_load_w, 0), n: this._num(a.base_load_normal_w, 0) }));
       }
     }
+    if (status === "holiday" || a.on_holiday) tip.push(this._t("tip_holiday"));
     if (status === "learning" || status === "paused" || status === "no_data") {
       bar = "";
       value = `<span class="quiet">${status === "learning" ? this._t("learning", { p: a.confidence ?? 0 }) : this._t(status)}</span>`;
@@ -195,7 +198,7 @@ class WattWatchCard extends HTMLElement {
     const ids = this._monitors();
     const states = ids.map((id) => this._hass.states[id].state);
     const anomalies = ids.reduce((n, id) => n + (this._hass.states[id].attributes.messages || []).length, 0);
-    const watching = states.filter((s) => s === "monitoring" || s === "anomaly").length;
+    const watching = states.filter((s) => s === "monitoring" || s === "anomaly" || s === "holiday").length;
     let verdict, vtone;
     if (anomalies) {
       verdict = this._t("attention", { n: anomalies });

@@ -421,6 +421,14 @@ class Engine:
                 return pool, kernel
         return refs, self._occ_kernel(refs, target, first, last)
 
+    _ignored: "Days | None" = None  # appliances allowed to run while nobody is home (kWh per hour)
+
+    def _without_ignored(self, day: date, hour: int, value: float) -> float:
+        """Hourly value minus what the appliances that may run alone used."""
+        slots = self._ignored.get(day) if self._ignored else None
+        extra = slots[hour] if slots and slots[hour] is not None else 0.0
+        return max(0.0, value - extra)
+
     def _away_check(self, days: Days, today: date, last_hour: int, refs: list[date]) -> dict | None:
         """Nobody home for the last two hours, yet consumption is clearly up."""
         occ = self._occ
@@ -432,7 +440,9 @@ class Engine:
         cur = days.get(today)
         if not cur or cur[last_hour] is None or cur[last_hour - 1] is None:
             return None
-        actual = cur[last_hour] + cur[last_hour - 1]
+        actual = self._without_ignored(today, last_hour, cur[last_hour]) + self._without_ignored(
+            today, last_hour - 1, cur[last_hour - 1]
+        )
         sums = []
         for d in refs:
             o, v = occ.get(d), days.get(d)
@@ -447,7 +457,7 @@ class Engine:
                     and v[h] is not None
                     and v[h - 1] is not None
                 ):
-                    sums.append(v[h] + v[h - 1])
+                    sums.append(self._without_ignored(d, h, v[h]) + self._without_ignored(d, h - 1, v[h - 1]))
         if len(sums) < 12:
             return None
         t = self.thresholds
@@ -741,9 +751,10 @@ class Engine:
         temps: Temps | None = None,
         occupancy: Temps | None = None,
         n_days: int = 14,
+        holidays: set[date] | None = None,
     ) -> dict:
         """What the panel draws: today by hour, recent days and recent nights against normal."""
-        excluded = excluded or set()
+        excluded = (excluded or set()) | (holidays or set())
         s = self.settings
         today = now.date()
         view, tview, last_hour = self._prepare(days, now, excluded, temps, occupancy)
@@ -784,6 +795,7 @@ class Engine:
                     "actual": round(_cumulative(view[d], 23), 2),
                     "expected": round(check["expected"], 2) if check else None,
                     "excluded": d in excluded,
+                    "holiday": d in (holidays or set()),
                 }
             )
 
@@ -809,9 +821,22 @@ class Engine:
         excluded: set[date] | None = None,
         temps: Temps | None = None,
         occupancy: Temps | None = None,
+        holidays: set[date] | None = None,
+        ignored: Days | None = None,
     ) -> Analysis:
-        """Evaluate at `now`. Only completed hours of today are used."""
-        excluded = excluded or set()
+        """Evaluate at `now`. Only completed hours of today are used.
+
+        `excluded` days (paused) are not learned from and nothing is reported
+        on them. `holidays` are not learned from either, and "more than
+        normal" is not reported on them (an empty home is no reference), but
+        the safety checks go on: home empty and consumption up, always-on
+        device stopped. `ignored` is the hourly use of appliances that may run
+        while nobody is home (a dishwasher set to start later); it does not
+        count for the home-empty check.
+        """
+        paused = excluded or set()
+        excluded = paused | (holidays or set())
+        self._ignored = ignored
         s, t = self.settings, self.thresholds
         today = now.date()
         result = Analysis(now=now)
@@ -915,7 +940,7 @@ class Engine:
             and self._occ
             and last_hour is not None
             and refs
-            and today not in excluded
+            and today not in paused
             and result.daily_confidence >= s.min_confidence
         ):
             away = self._away_check(view, today, last_hour, refs)
@@ -936,7 +961,7 @@ class Engine:
                 )
 
         # Always on: stopped (no consumption for longer than ever seen).
-        if DETECTOR_STOPPED in self.detectors and last_hour is not None and refs and today not in excluded:
+        if DETECTOR_STOPPED in self.detectors and last_hour is not None and refs and today not in paused:
             stop = self._stopped_check(view, today, last_hour, refs)
             if stop and stop["triggered"] and result.daily_confidence >= s.min_confidence:
                 start_dt = datetime(today.year, today.month, today.day, last_hour) - timedelta(hours=stop["run"] - 1)
@@ -1056,12 +1081,14 @@ def backtest(
     excluded: set[date] | None = None,
     temps: Temps | None = None,
     occupancy: Temps | None = None,
+    holidays: set[date] | None = None,
+    ignored: Days | None = None,
 ) -> list[Finding]:
     """Replay the engine hour by hour; return the first occurrence of each finding key."""
     seen: dict[str, Finding] = {}
     now = start
     while now <= end:
-        for finding in engine.analyse(days, now, excluded, temps, occupancy).findings:
+        for finding in engine.analyse(days, now, excluded, temps, occupancy, holidays, ignored).findings:
             seen.setdefault(finding.key, finding)
         now += timedelta(hours=1)
     return list(seen.values())

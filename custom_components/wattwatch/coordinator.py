@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import logging
 from typing import Any
+import unicodedata
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
@@ -29,7 +30,10 @@ from .const import (
     CONF_ADV_DAILY_KWH,
     CONF_ADV_HOME_W,
     CONF_ADV_STOPPED_H,
+    CONF_AWAY_IGNORE,
     CONF_ENERGY_ENTITIES,
+    CONF_HOLIDAY_CALENDAR,
+    CONF_HOLIDAY_KEYWORD,
     CONF_KIND,
     CONF_EXCLUDE_ENTITIES,
     CONF_NAME,
@@ -53,6 +57,7 @@ from .const import (
     SNOOZE_HOURS,
     SOURCE_ENERGY_HOME,
     STATUS_ANOMALY,
+    STATUS_HOLIDAY,
     STATUS_LEARNING,
     STATUS_MONITORING,
     STATUS_NO_DATA,
@@ -164,6 +169,56 @@ def occupancy_by_hour(history_result: dict, entity_ids: list[str], start: dateti
     return occ
 
 
+def _fold(text: str) -> str:
+    """Lower case without accents, so "ferias" matches "Férias"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(c)).casefold()
+
+
+def default_holiday_keyword(language: str | None) -> str:
+    return "Férias" if (language or "").lower().startswith("pt") else "Vacation"
+
+
+def holiday_days(events: list[dict], keyword: str, now: datetime) -> tuple[set[date], bool]:
+    """Days covered by calendar events whose title contains the keyword, and whether one is on now.
+
+    All-day events end on the day after their last day (calendar convention);
+    a timed event covers every day it touches.
+    """
+    word = _fold(keyword).strip()
+    days: set[date] = set()
+    on_now = False
+    if not word:
+        return days, on_now
+    for event in events:
+        if word not in _fold(str(event.get("summary") or "")):
+            continue
+        raw_start, raw_end = str(event.get("start") or ""), str(event.get("end") or "")
+        if "T" not in raw_start and len(raw_start) == 10:
+            try:
+                first = date.fromisoformat(raw_start)
+                last = date.fromisoformat(raw_end) - timedelta(days=1) if raw_end else first
+            except ValueError:
+                continue
+            last = max(last, first)
+            on_now = on_now or first <= now.date() <= last
+        else:
+            start_dt, end_dt = dt_util.parse_datetime(raw_start), dt_util.parse_datetime(raw_end)
+            if start_dt is None:
+                continue
+            end_dt = end_dt or start_dt
+            on_now = on_now or start_dt <= now <= end_dt
+            first = dt_util.as_local(start_dt).date()
+            local_end = dt_util.as_local(end_dt)
+            last = local_end.date()
+            if local_end.time() == datetime.min.time() and last > first:
+                last -= timedelta(days=1)  # ends at midnight: that day is not touched
+        d = first
+        while d <= last:
+            days.add(d)
+            d += timedelta(days=1)
+    return days, on_now
+
+
 async def async_energy_prefs(hass: HomeAssistant) -> dict | None:
     """Energy dashboard preferences, or None when unavailable."""
     try:
@@ -208,6 +263,9 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self._run_start: datetime | None = None  # live cycle tracking (cycles monitors)
         self._last_above: datetime | None = None
         self._live_findings: list[Finding] = []
+        self.holidays: set[date] = set()  # days marked as holidays in the calendar
+        self.on_holiday = False
+        self.ignored: Days | None = None  # appliances allowed to run while nobody is home
 
     # ------------------------------------------------------------- config
 
@@ -442,9 +500,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         )
         self.data.last_alert = self._state.get("last_alert")
         if self.data.status != STATUS_PAUSED:
-            self.data.status = STATUS_ANOMALY if self.data.active else (
-                STATUS_LEARNING if self.data.analysis and self.data.analysis.learning else STATUS_MONITORING
-            )
+            self.data.status = self._status(self.data.active, self.data.analysis)
         self.async_update_listeners()
 
     async def async_fetch_power(self, days_back: int) -> list[tuple[datetime, float]]:
@@ -630,6 +686,63 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         state = self.hass.states.get(entity_id)
         return state is not None and state.state == STATE_ON
 
+    @property
+    def uses_holidays(self) -> bool:
+        """Cycles monitors keep watching during holidays: an appliance set to start later is normal."""
+        return bool(self.options.get(CONF_HOLIDAY_CALENDAR)) and self.options.get(CONF_KIND, DEFAULT_KIND) != KIND_CYCLES
+
+    async def async_fetch_holidays(self, now: datetime) -> None:
+        """Holiday days of the learning window (and whether today is one) from the calendar."""
+        if not self.uses_holidays:
+            self.holidays, self.on_holiday = set(), False
+            return
+        entity_id = self.options[CONF_HOLIDAY_CALENDAR]
+        keyword = self.options.get(CONF_HOLIDAY_KEYWORD) or default_holiday_keyword(self.hass.config.language)
+        try:
+            response = await self.hass.services.async_call(
+                "calendar",
+                "get_events",
+                {
+                    "entity_id": entity_id,
+                    "start_date_time": (now - timedelta(days=HISTORY_DAYS + 1)).isoformat(),
+                    "end_date_time": (now + timedelta(days=1)).isoformat(),
+                },
+                blocking=True,
+                return_response=True,
+            )
+            events = ((response or {}).get(entity_id) or {}).get("events") or []
+        except Exception as err:  # noqa: BLE001 - keep the last known holidays
+            _LOGGER.warning("%s: holiday calendar %s unavailable: %s", self.monitor_name, entity_id, err)
+            known = set()
+            for raw in self._state.get("holiday_days", []):
+                try:
+                    known.add(date.fromisoformat(raw))
+                except ValueError:
+                    continue
+            self.holidays, self.on_holiday = known, now.date() in known
+            return
+        self.holidays, self.on_holiday = holiday_days(events, keyword, now)
+        self._state["holiday_days"] = sorted(d.isoformat() for d in self.holidays)
+
+    async def async_fetch_ignored(self) -> None:
+        """Hourly use of the appliances that may run while nobody is home."""
+        ids = self.options.get(CONF_AWAY_IGNORE) or []
+        if not ids or self.options.get(CONF_KIND, DEFAULT_KIND) != "total":
+            self.ignored = None
+            return
+        self.ignored, _ = await self.async_fetch_days({i: +1 for i in ids}, HISTORY_DAYS)
+
+    def _status(self, active: list[Finding], analysis: Analysis | None) -> str:
+        if self._paused_now():
+            return STATUS_PAUSED
+        if active:
+            return STATUS_ANOMALY
+        if self.on_holiday and self.uses_holidays:
+            return STATUS_HOLIDAY
+        if analysis and analysis.learning:
+            return STATUS_LEARNING
+        return STATUS_MONITORING
+
     def _excluded_days(self) -> set[date]:
         out = set()
         for raw in self._state.get("paused_days", []):
@@ -655,11 +768,20 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self.days, count = await self.async_fetch_days(sources, HISTORY_DAYS)
         self.temps = await self.async_fetch_temps(HISTORY_DAYS)
         self.occupancy = await self.async_fetch_occupancy(HISTORY_DAYS)
+        await self.async_fetch_holidays(now)
+        await self.async_fetch_ignored()
         if count == 0:
             return WattWatchData(status=STATUS_NO_DATA, analysis=None, sources=sources, hours_of_data=0)
 
         analysis = await self.hass.async_add_executor_job(
-            self.engine().analyse, self.days, now, self._excluded_days(), self.temps, self.occupancy
+            self.engine().analyse,
+            self.days,
+            now,
+            self._excluded_days(),
+            self.temps,
+            self.occupancy,
+            self.holidays,
+            self.ignored,
         )
         if self.options.get(CONF_KIND) == KIND_CYCLES and self.options.get(CONF_POWER_ENTITY):
             cycle_findings = await self._async_cycles(now)
@@ -675,14 +797,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             list(analysis.findings)
             + [f for f in self._live_findings if f.key not in {a.key for a in analysis.findings}]
         )
-        if paused:
-            status = STATUS_PAUSED
-        elif active:
-            status = STATUS_ANOMALY
-        elif analysis.learning:
-            status = STATUS_LEARNING
-        else:
-            status = STATUS_MONITORING
+        status = STATUS_PAUSED if paused else self._status(active, analysis)
         return WattWatchData(
             status=status,
             analysis=analysis,
@@ -817,6 +932,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             "cycle_typical_minutes": self.cycle_profile.typical_minutes if self.cycle_profile else None,
             "cycle_limit_minutes": self.cycle_profile.limit_minutes if self.cycle_profile else None,
             "snoozed_until": data.snoozed_until.isoformat() if data and data.snoozed_until else None,
+            "on_holiday": self.on_holiday and self.uses_holidays,
             "alerts": [
                 {"key": f.key, "detector": f.detector, "message": format_message(self.monitor_name, f, language)}
                 for f in (data.active if data else [])
@@ -827,7 +943,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         """Everything the panel shows for one monitor."""
         now = dt_util.now()
         charts = await self.hass.async_add_executor_job(
-            self.engine().chart_data, self.days, now, self._excluded_days(), self.temps, self.occupancy
+            self.engine().chart_data, self.days, now, self._excluded_days(), self.temps, self.occupancy, 14, self.holidays
         )
         a = self.data.analysis if self.data else None
         fb = self.feedback()
@@ -853,6 +969,15 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
                 for pid in (o.get(CONF_OCCUPANCY) or [])
             ],
             "temperature_entity": o.get(CONF_TEMPERATURE_ENTITY),
+            "holiday_calendar": o.get(CONF_HOLIDAY_CALENDAR) if self.uses_holidays else None,
+            "holiday_keyword": (o.get(CONF_HOLIDAY_KEYWORD) or default_holiday_keyword(self.hass.config.language))
+            if self.uses_holidays
+            else None,
+            "holiday_days": len(self.holidays),
+            "away_ignore": [
+                {"id": eid, "name": (st.name if (st := self.hass.states.get(eid)) else eid)}
+                for eid in (o.get(CONF_AWAY_IGNORE) or [])
+            ],
             "temperature": a.temperature if a else None,
             "uses_temperature": a.uses_temperature if a else False,
             "kwh_per_degree": a.temperature_slope if a else None,
@@ -880,6 +1005,6 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         now = dt_util.now().replace(minute=EVAL_MINUTE, second=0, microsecond=0)
         start = now - timedelta(days=days_back)
         found = await self.hass.async_add_executor_job(
-            backtest, self.engine(), days, start, now, self._excluded_days(), temps, occupancy
+            backtest, self.engine(), days, start, now, self._excluded_days(), temps, occupancy, self.holidays, self.ignored
         )
         return [f.as_dict() for f in found]
