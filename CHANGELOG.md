@@ -1,9 +1,13 @@
 # Changelog
 
+## 0.6.2 — 2026-12-07
+
+- README: installation from the Marketplace (Home Assistant 2026.11 or newer); HACS only for older versions. No code changes.
+
 ## 0.6.1 — 2026-12-07
 
 - Temperatures on the page and in the attributes follow Home Assistant's unit system (°C or °F); the effect is shown per degree of that unit.
-- README: installation (Marketplace, HACS on older versions, or by hand), adding a monitor, removing.
+- README: installation (HACS and by hand), adding a monitor, removing.
 
 ## 0.6.0 — 2026-12-07
 
