@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 — 2026-12-07
+
+- Alert texts: when the normal is next to nothing, the message says so instead of a meaningless percentage (e.g. "+75878%").
+
 ## 0.6.2 — 2026-12-07
 
 - README: installation from the Marketplace (Home Assistant 2026.11 or newer); HACS only for older versions. No code changes.

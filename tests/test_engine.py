@@ -509,3 +509,26 @@ def test_appliance_allowed_to_run_alone_does_not_count_when_away():
         Engine(), days, datetime(2026, 3, 19), datetime(2026, 3, 19, 23), occupancy=occ, ignored=ignored
     )
     assert "away" not in [f.detector for f in found]
+
+
+def test_message_without_percentage_when_normal_is_nothing():
+    import importlib.util as iu
+    from pathlib import Path as P
+    import types
+
+    pkg = types.ModuleType("wwpkg")
+    pkg.__path__ = [str(P(__file__).parents[1] / "custom_components" / "wattwatch")]
+    sys.modules["wwpkg"] = pkg
+    sys.modules["wwpkg.engine"] = engine_mod
+    spec = iu.spec_from_file_location("wwpkg.messages", P(pkg.__path__[0]) / "messages.py")
+    msgs = iu.module_from_spec(spec)
+    spec.loader.exec_module(msgs)
+    Finding = engine_mod.Finding
+    odd = Finding(key="k", detector="daily_final", day=date(2026, 12, 3), value=5.47, expected=0.01,
+                  unit="kWh", deviation_pct=75878.0)
+    text = msgs.format_message("Aquecedor", odd, "pt")
+    assert "%" not in text and "quase não gasta nada" in text and "5,5 kWh" in text
+    assert "%" not in msgs.format_message("Heater", odd, "en")
+    usual = Finding(key="k", detector="daily_final", day=date(2026, 12, 3), value=30.0, expected=20.0,
+                    unit="kWh", deviation_pct=50.0)
+    assert "(+50%)" in msgs.format_message("Casa", usual, "pt")
