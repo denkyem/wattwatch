@@ -62,15 +62,15 @@ async def test_config_flow_entities(recorder_mock, hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"name": "Duplex", "energy_entities": [], "exclude_entities": [], "sensitivity": "low"},
+        {"name": "Flat", "energy_entities": [], "exclude_entities": [], "sensitivity": "low"},
     )
     assert result["errors"] == {"base": "no_source"}
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {"name": "Duplex", "energy_entities": ["sensor.duplex_energy"], "sensitivity": "low"},
+        {"name": "Flat", "energy_entities": ["sensor.flat_energy"], "sensitivity": "low"},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"]["energy_entities"] == ["sensor.duplex_energy"]
+    assert result["data"]["energy_entities"] == ["sensor.flat_energy"]
 
 
 async def test_monitor_learns_and_reports(recorder_mock, hass: HomeAssistant) -> None:
@@ -231,8 +231,8 @@ async def test_holiday_calendar(recorder_mock, hass: HomeAssistant) -> None:
     calls = _fake_calendar(
         hass,
         [
-            {"summary": "FERIAS no Algarve", "start": (today - timedelta(days=2)).isoformat(), "end": (today + timedelta(days=3)).isoformat()},
-            {"summary": "Dentista", "start": (today - timedelta(days=10)).isoformat(), "end": (today - timedelta(days=9)).isoformat()},
+            {"summary": "FERIAS at the beach", "start": (today - timedelta(days=2)).isoformat(), "end": (today + timedelta(days=3)).isoformat()},
+            {"summary": "Dentist", "start": (today - timedelta(days=10)).isoformat(), "end": (today - timedelta(days=9)).isoformat()},
         ],
     )
     entry = MockConfigEntry(
@@ -244,7 +244,7 @@ async def test_holiday_calendar(recorder_mock, hass: HomeAssistant) -> None:
             "kind": "total",
             "energy_entities": ["sensor.house_energy"],
             "sensitivity": "low",
-            "holiday_calendar": "calendar.nosso",
+            "holiday_calendar": "calendar.family",
             "holiday_keyword": "Férias",
         },
     )
@@ -252,7 +252,7 @@ async def test_holiday_calendar(recorder_mock, hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     coordinator = entry.runtime_data
-    assert calls and calls[0]["entity_id"] == ["calendar.nosso"]
+    assert calls and calls[0]["entity_id"] == ["calendar.family"]
     assert coordinator.on_holiday
     assert coordinator.holidays == {today - timedelta(days=i) for i in range(3)} | {today + timedelta(days=i) for i in range(1, 3)}
     assert coordinator.data.status == "holiday"
@@ -276,7 +276,7 @@ async def test_holiday_calendar_does_not_affect_cycles(recorder_mock, hass: Home
             "energy_entities": ["sensor.loica_energy"],
             "power_entity": "sensor.loica_power",
             "sensitivity": "low",
-            "holiday_calendar": "calendar.nosso",
+            "holiday_calendar": "calendar.family",
         },
     )
     entry.add_to_hass(hass)
@@ -305,7 +305,7 @@ async def test_options_flow_holiday_and_ignore_list(hass: HomeAssistant) -> None
             "kind": "total",
             "energy_entities": ["sensor.house_energy"],
             "sensitivity": "low",
-            "holiday_calendar": "calendar.nosso",
+            "holiday_calendar": "calendar.family",
             "holiday_keyword": "  Férias ",
         },
     )
@@ -314,7 +314,7 @@ async def test_options_flow_holiday_and_ignore_list(hass: HomeAssistant) -> None
         result["flow_id"], {"away_ignore_entities": ["sensor.loica_energy"]}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"]["holiday_calendar"] == "calendar.nosso"
+    assert result["data"]["holiday_calendar"] == "calendar.family"
     assert result["data"]["holiday_keyword"] == "Férias"
     assert result["data"]["away_ignore_entities"] == ["sensor.loica_energy"]
     await hass.async_block_till_done()

@@ -1,6 +1,6 @@
 # WattWatch
 
-WattWatch learns how much energy your home (or any device) normally uses and tells you when something is clearly out of the ordinary. It's a little like RoomMind, but for consumption: you pick what to watch, it learns the pattern, and it only alerts once it trusts the data.
+WattWatch learns how much energy your home (or any device) normally uses and tells you when something is clearly out of the ordinary. You pick what to watch, it learns the pattern, and it only alerts once it trusts the data.
 
 It learns from the **long-term statistics Home Assistant already keeps**. If you have history, it is confident on day one. New sensors go through a learning period, and the *Confidence* sensor shows how far along it is.
 
