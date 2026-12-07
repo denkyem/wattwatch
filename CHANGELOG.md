@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.3 — 2026-12-07
+
+- Icon and logo (light and dark), shown on the integration page from Home Assistant 2026.3 (`brand/` folder).
+
 ## 0.7.2 — 2026-12-07
 
 - Texts: the temperature row on the page says where it is measured (outdoors or next to the appliance) and whether consumption goes up with cold or with heat (fridges); clearer description of the temperature option; "in the calendar" for holidays.
