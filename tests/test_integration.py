@@ -340,3 +340,62 @@ async def test_temperature_shown_in_fahrenheit(recorder_mock, hass: HomeAssistan
     assert coordinator.display_temperature() == {"temperature": 10.0, "kwh_per_degree": -0.45, "temperature_unit": "°C"}
     hass.config.units = US_CUSTOMARY_SYSTEM
     assert coordinator.display_temperature() == {"temperature": 50.0, "kwh_per_degree": -0.25, "temperature_unit": "°F"}
+
+
+async def test_slow_wear_fridge(recorder_mock, hass: HomeAssistant) -> None:
+    """A fridge that slowly needs more energy at night: found against the same month last year."""
+    now = dt_util.utcnow()
+    rise_from = now - timedelta(days=150)
+
+    def fridge(t, _kwh):
+        months = max(0.0, (t - rise_from).total_seconds() / 86400 / 30)
+        return 0.03 * (1.08**months)  # 30 W, +8% a month for the last 5 months
+
+    await _import(hass, "sensor.fridge_energy", 400, extra=fridge)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Fridge",
+        data={
+            "source": "entities",
+            "name": "Fridge",
+            "kind": "always_on",
+            "energy_entities": ["sensor.fridge_energy"],
+            "sensitivity": "low",
+            "drift_enabled": True,
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    drift = coordinator.drift
+    assert drift is not None and drift.uses_year
+    assert drift.status == "drift" and drift.deviation_pct > 25
+    assert len(coordinator._state["drift"]["days"]) > 350  # filled from the long-term statistics
+    keys = [h["key"] for h in coordinator.history]
+    assert any(k.startswith("drift:") for k in keys)
+    assert "de noite" in coordinator.history[-1]["message"] or "at night" in coordinator.history[-1]["message"]
+    state = hass.states.get("sensor.fridge_drift") or next(
+        (s for s in hass.states.async_all("sensor") if s.entity_id.endswith("_slow_wear")), None
+    )
+    assert state is not None and float(state.state) > 25
+
+    # "It's normal": the new level becomes the reference
+    assert await coordinator.async_mark_normal()
+    assert coordinator.drift.status == "ok"
+    detail = await coordinator.async_detail()
+    assert detail["drift"]["accepted"] is not None and len(detail["drift"]["months"]) == 12
+
+
+async def test_slow_wear_off_by_default(recorder_mock, hass: HomeAssistant) -> None:
+    await _import(hass, "sensor.fridge_energy", 50)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Fridge",
+        data={"source": "entities", "name": "Fridge", "kind": "always_on", "energy_entities": ["sensor.fridge_energy"], "sensitivity": "low"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.runtime_data.drift is None
+    assert not [s for s in hass.states.async_all("sensor") if "slow_wear" in s.entity_id or s.entity_id.endswith("_drift")]

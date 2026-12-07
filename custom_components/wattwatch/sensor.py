@@ -30,6 +30,7 @@ async def async_setup_entry(
             DeviationSensor(coordinator, "deviation_today"),
             BaseLoadSensor(coordinator, "base_load"),
             ConfidenceSensor(coordinator, "confidence"),
+            *([DriftSensor(coordinator, "drift")] if coordinator.uses_drift else []),
         ]
     )
 
@@ -195,4 +196,34 @@ class ConfidenceSensor(WattWatchEntity, SensorEntity):
             "base_load": round(a.base_confidence * 100),
             "reference_days": a.reference_days,
             "reference_nights": a.reference_nights,
+        }
+
+
+class DriftSensor(WattWatchEntity, SensorEntity):
+    """Slow wear: how much more the appliance works than last year / the months before."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    @property
+    def native_value(self) -> float | None:
+        d = self.coordinator.drift
+        return None if d is None or d.deviation_pct is None else round(d.deviation_pct, 1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.coordinator.drift
+        if d is None:
+            return {}
+        return {
+            "state": d.status,
+            "indicator": d.indicator,
+            "current": None if d.current is None else round(d.current, 2),
+            "reference": None if d.reference is None else round(d.reference, 2),
+            "previous_year": None if d.previous_year is None else round(d.previous_year, 2),
+            "recent_months": None if d.recent_base is None else round(d.recent_base, 2),
+            "threshold_pct": d.threshold_pct,
+            "compares_with_last_year": d.uses_year,
+            "days_of_history": d.days,
         }

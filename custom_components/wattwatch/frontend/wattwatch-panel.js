@@ -1,5 +1,5 @@
 /* WattWatch sidebar page: every monitor, what it learned, and the alerts it sent. */
-const WWP_VERSION = "0.5.1";
+const WWP_VERSION = "0.7.0";
 
 const TXT = {
   en: {
@@ -75,7 +75,7 @@ const TXT = {
     fb_cycle: "cycles up to {m} min are fine",
     fb_none: "None yet. Use “It's normal” on an alert to teach it.",
     l_sources: "Measures",
-    det_daily: "Daily", det_daily_final: "Daily", det_hour: "Hourly", det_away: "Nobody home",
+    det_daily: "Daily", det_daily_final: "Daily", det_hour: "Hourly", det_away: "Nobody home", det_drift: "Slow wear",
     det_base_load: "Base load", det_stopped: "Stopped", det_cycle_long: "Long cycle", det_running_long: "Long cycle",
     alerts_none: "No alerts yet. WattWatch only warns when something is clearly out of the ordinary.",
     marked_normal: "Marked normal",
@@ -92,6 +92,20 @@ const TXT = {
     l_holidays_v: "Events with “{k}” in {c}. {n} days left out of what is normal.",
     l_holidays_now: "On holiday now: only the safety alerts (home empty, device stopped).",
     l_ignore: "Not counted with the home empty",
+    drift: "Slow wear",
+    drift_unit_night_w: "W at night",
+    drift_unit_reheats: "reheats/day",
+    drift_learning: "Gathering history: {n} days. It starts comparing at 60 days, or as soon as there is the same month of last year.",
+    drift_read: "Last 3 weeks: {c} {u}; reference {r} {u} ({d}). Warns from +{t}%.",
+    drift_ref_year: "Reference: the same month last year (70%) and the months before (30%).",
+    drift_ref_recent: "Reference: the months before (no year of history yet, so it needs +10% more to warn).",
+    drift_bad: "It is working more and more to keep its temperature.",
+    drift_temp: "Temperature explains {p}% of the variation ({s} {u} per °C); the comparison is corrected for it.",
+    drift_temp_none: "No temperature effect found.",
+    drift_accepted: "Level accepted as normal: {a} {u}.",
+    legend_this_year: "This year",
+    legend_last_year: "Last year",
+    month_tip: "{m}: {a} (last year {p})",
   },
   pt: {
     title: "WattWatch",
@@ -166,7 +180,7 @@ const TXT = {
     fb_cycle: "ciclos até {m} min são normais",
     fb_none: "Ainda nenhum. Usa “É normal” num alerta para o ensinar.",
     l_sources: "Mede",
-    det_daily: "Diário", det_daily_final: "Diário", det_hour: "Por hora", det_away: "Sem ninguém em casa",
+    det_daily: "Diário", det_daily_final: "Diário", det_hour: "Por hora", det_away: "Sem ninguém em casa", det_drift: "Degradação lenta",
     det_base_load: "Consumo de base", det_stopped: "Parado", det_cycle_long: "Ciclo longo", det_running_long: "Ciclo longo",
     alerts_none: "Ainda não há alertas. O WattWatch só avisa quando algo está claramente fora do normal.",
     marked_normal: "Marcado como normal",
@@ -183,6 +197,20 @@ const TXT = {
     l_holidays_v: "Eventos com “{k}” em {c}. {n} dias ficam fora do que é normal.",
     l_holidays_now: "De férias agora: só os alertas de segurança (casa vazia, equipamento parado).",
     l_ignore: "Não contam com a casa vazia",
+    drift: "Degradação lenta",
+    drift_unit_night_w: "W de noite",
+    drift_unit_reheats: "reaquecimentos/dia",
+    drift_learning: "A juntar histórico: {n} dias. Começa a comparar aos 60 dias, ou assim que houver o mesmo mês do ano anterior.",
+    drift_read: "Últimas 3 semanas: {c} {u}; referência {r} {u} ({d}). Avisa a partir de +{t}%.",
+    drift_ref_year: "Referência: o mesmo mês do ano passado (70%) e os meses anteriores (30%).",
+    drift_ref_recent: "Referência: os meses anteriores (ainda não há um ano de histórico, por isso precisa de mais 10% para avisar).",
+    drift_bad: "Está a trabalhar cada vez mais para manter a temperatura.",
+    drift_temp: "A temperatura explica {p}% da variação ({s} {u} por °C); a comparação é corrigida por ela.",
+    drift_temp_none: "Sem efeito visível da temperatura.",
+    drift_accepted: "Nível aceite como normal: {a} {u}.",
+    legend_this_year: "Este ano",
+    legend_last_year: "Ano anterior",
+    month_tip: "{m}: {a} (ano anterior {p})",
   },
 };
 
@@ -678,6 +706,7 @@ class WattWatchPanel extends HTMLElement {
       if (m.kind === "total") html += this._daysChart(d);
       html += this._nightsChart(d);
     }
+    if (d.drift) html += this._driftChart(d.drift);
     html += this._learned(d);
     return html;
   }
@@ -913,6 +942,51 @@ class WattWatchPanel extends HTMLElement {
         ...(anyAlert ? [["", "var(--ww-alert)", this._t("legend_alert")]] : []),
         ...(d.cycle_typical_minutes ? [["line", "", this._t("legend_typical")]] : []),
         ...(limit ? [["dash", "", this._t("legend_limit")]] : []),
+      ])}</section>`;
+  }
+
+  _driftChart(dr) {
+    const unit = this._t(`drift_unit_${dr.indicator}`);
+    const digits = dr.indicator === "night_w" ? 0 : 1;
+    const head = `<section class="chart"><h3>${esc(this._t("drift"))}</h3>`;
+    let read;
+    if (dr.status === "learning" || dr.reference === null || dr.reference === undefined) {
+      read = `<p class="read">${esc(this._t("drift_learning", { n: dr.days }))}</p>`;
+    } else {
+      read = `<p class="read">${this._t("drift_read", {
+        c: `<b>${this._num(dr.current, digits)}</b>`,
+        r: `<b>${this._num(dr.reference, digits)}</b>`,
+        u: esc(unit),
+        d: this._pct(dr.deviation_pct),
+        t: this._num(dr.threshold_pct, 0),
+      })}${dr.status === "drift" ? ` <b>${esc(this._t("drift_bad"))}</b>` : ""}</p>
+      <p class="read">${esc(this._t(dr.uses_year ? "drift_ref_year" : "drift_ref_recent"))} ${
+        dr.temp_r2 && dr.temp_r2 >= 0.1
+          ? esc(this._t("drift_temp", { p: this._num(dr.temp_r2 * 100, 0), s: this._num(dr.temp_slope, 2), u: unit }))
+          : esc(this._t("drift_temp_none"))
+      }${dr.accepted ? ` ${esc(this._t("drift_accepted", { a: this._num(dr.accepted, digits), u: unit }))}` : ""}</p>`;
+    }
+    const months = (dr.months || []).filter((m, i, all) => m.value !== null || all.slice(0, i).some((x) => x.value !== null));
+    if (!months.some((m) => m.value !== null)) return `${head}${read}</section>`;
+    const items = months.map((m) => {
+      const label = this._day(`${m.month}-01`, { month: "long", year: "numeric" });
+      return {
+        actual: m.value,
+        expected: m.previous_year,
+        tip: this._t("month_tip", {
+          m: label,
+          a: m.value === null ? "–" : `${this._num(m.value, digits)} ${unit}`,
+          p: m.previous_year === null ? "–" : `${this._num(m.previous_year, digits)} ${unit}`,
+        }),
+      };
+    });
+    const labels = months.map((m) => this._day(`${m.month}-01`, { month: "short" }));
+    const anyPrev = months.some((m) => m.previous_year !== null);
+    return `${head}${read}
+      ${this._bars(items, { unit: dr.indicator === "night_w" ? "W" : "", digits, height: 120, labels })}
+      ${this._legend([
+        ["", "var(--ww-bar)", this._t("legend_this_year")],
+        ...(anyPrev ? [["line", "", this._t("legend_last_year")]] : []),
       ])}</section>`;
   }
 

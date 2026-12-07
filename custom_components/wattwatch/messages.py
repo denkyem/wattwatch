@@ -13,6 +13,7 @@ from .engine import (
     DETECTOR_STOPPED,
     Finding,
 )
+from .drift import DETECTOR_DRIFT
 
 
 def _pt(language: str) -> bool:
@@ -121,5 +122,35 @@ def format_message(monitor: str, finding: Finding, language: str) -> str:
                 f"~{int(finding.expected)} min ({pct})."
             )
         return f"Cycle much longer than normal: {int(finding.value)} min, while ~{int(finding.expected)} min is normal ({pct})."
+
+    if finding.detector == DETECTOR_DRIFT:
+        year = bool(finding.context.get("uses_year"))
+        if finding.unit == "W":
+            cur, ref = _num(finding.value, 0, language), _num(finding.expected, 0, language)
+            if pt:
+                when = "no mesmo mês do ano passado" if year else "nos meses anteriores"
+                return (
+                    f"Está a trabalhar cada vez mais: de noite gasta em média {cur} W; {when} eram {ref} W ({pct}). "
+                    f"A vedação da porta, o isolamento ou a ventilação (condensador) podem estar a degradar-se."
+                )
+            when = "the same month last year" if year else "in the months before"
+            return (
+                f"It is working harder and harder: at night it uses {cur} W on average; {when} it was {ref} W ({pct}). "
+                f"The door seal, the insulation or the ventilation (condenser) may be wearing out."
+            )
+        cur, ref = _num(finding.value, 1, language), _num(finding.expected, 1, language)
+        hours_cur = _num(24 / finding.value, 1, language) if finding.value else "–"
+        hours_ref = _num(24 / finding.expected, 1, language) if finding.expected else "–"
+        if pt:
+            when = "no mesmo mês do ano passado" if year else "nos meses anteriores"
+            return (
+                f"Reaquece cada vez mais vezes sem uso: ~{cur} vezes por dia (a cada {hours_cur} h); "
+                f"{when} eram ~{ref} (a cada {hours_ref} h) ({pct}). O isolamento ou o termóstato podem estar a degradar-se."
+            )
+        when = "the same month last year" if year else "in the months before"
+        return (
+            f"It reheats more and more often with no use: ~{cur} times a day (every {hours_cur} h); "
+            f"{when} it was ~{ref} (every {hours_ref} h) ({pct}). The insulation or the thermostat may be wearing out."
+        )
 
     return f"{monitor}: {finding.detector} {value} {finding.unit} ({pct})"

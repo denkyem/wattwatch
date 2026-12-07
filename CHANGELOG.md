@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 — 2026-12-07
+
+- **Slow wear** (optional, per monitor, *Always on* and *Cycles*): warns when an appliance with a thermostat works more and more over months. Indicator: night power (fridge, freezer) or maintenance reheats per day (water heater). Kept daily by WattWatch for over two years (filled from the long-term statistics when turned on), compared with the same time last year (70%) and the 3 months before (30%), corrected for temperature. Warns from +25/20/15% (Low/Normal/High) sustained for 3 weeks; +10% more and 60 days needed without a year of history; warns again only if 15% worse; *It's normal* accepts the new level.
+- Temperature: new **where it is measured** option (outdoors or next to the appliance). Next to the appliance weighs more for slow wear; the outdoor correction is capped at ±15%.
+- New *Slow wear* sensor (only when turned on) and a *Slow wear* section on the WattWatch page: the last 12 months against the year before.
+- README: a warning that this is a vibe-coded project with no warranty.
+
 ## 0.6.3 — 2026-12-07
 
 - Alert texts: when the normal is next to nothing, the message says so instead of a meaningless percentage (e.g. "+75878%").

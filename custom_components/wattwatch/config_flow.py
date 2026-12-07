@@ -32,6 +32,9 @@ from .const import (
     CONF_SENSITIVITY,
     CONF_SOURCE,
     CONF_TEMPERATURE_ENTITY,
+    CONF_TEMPERATURE_LOCATION,
+    CONF_DRIFT,
+    TEMPERATURE_LOCATIONS,
     DEFAULT_KIND,
     DEFAULT_SENSITIVITY,
     DOMAIN,
@@ -113,6 +116,16 @@ def _schema(hass: HomeAssistant, source: str, dashboard: dict[str, str], current
     fields[temp_key] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain="sensor", device_class="temperature")
     )
+    fields[vol.Optional(CONF_TEMPERATURE_LOCATION, default=current.get(CONF_TEMPERATURE_LOCATION, "outdoor"))] = (
+        selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=TEMPERATURE_LOCATIONS,
+                translation_key="temperature_location",
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        )
+    )
+    fields[vol.Optional(CONF_DRIFT, default=bool(current.get(CONF_DRIFT, False)))] = selector.BooleanSelector()
     pause_key = (
         vol.Optional(CONF_PAUSE_ENTITY, description={"suggested_value": current.get(CONF_PAUSE_ENTITY)})
     )
@@ -148,6 +161,7 @@ def _clean(source: str, user_input: dict[str, Any]) -> tuple[dict[str, Any], str
         data[CONF_OCCUPANCY] = user_input[CONF_OCCUPANCY]
     if user_input.get(CONF_TEMPERATURE_ENTITY):
         data[CONF_TEMPERATURE_ENTITY] = user_input[CONF_TEMPERATURE_ENTITY]
+        data[CONF_TEMPERATURE_LOCATION] = user_input.get(CONF_TEMPERATURE_LOCATION) or "outdoor"
     if user_input.get(CONF_PAUSE_ENTITY):
         data[CONF_PAUSE_ENTITY] = user_input[CONF_PAUSE_ENTITY]
     if user_input.get(CONF_HOLIDAY_CALENDAR):
@@ -156,6 +170,8 @@ def _clean(source: str, user_input: dict[str, Any]) -> tuple[dict[str, Any], str
             data[CONF_HOLIDAY_KEYWORD] = user_input[CONF_HOLIDAY_KEYWORD].strip()
     if source == SOURCE_ENTITIES:
         data[CONF_KIND] = user_input.get(CONF_KIND, DEFAULT_KIND)
+        if data[CONF_KIND] in ("always_on", "cycles") and user_input.get(CONF_DRIFT):
+            data[CONF_DRIFT] = True
         if user_input.get(CONF_POWER_ENTITY):
             data[CONF_POWER_ENTITY] = user_input[CONF_POWER_ENTITY]
         elif data[CONF_KIND] == "cycles":

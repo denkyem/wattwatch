@@ -21,6 +21,9 @@
       },
       "confidence": {
         "default": "mdi:gauge"
+      },
+      "drift": {
+        "default": "mdi:chart-timeline-variant-shimmer"
       }
     },
     "binary_sensor": {

@@ -1,5 +1,8 @@
 # WattWatch
 
+> [!WARNING]
+> **Vibe-coded, no warranty.** WattWatch was written largely with an AI assistant, as a personal project. It is tested, and it runs on the author's own Home Assistant, but it has not been reviewed or used widely. It is provided **as is, with no warranty of any kind**. Alerts can be wrong, late or missing, so don't rely on it for anything where safety or money is at stake (a fire risk, a freezer full of food, a tenant's bill). Use it at your own risk, and keep your own judgement and the appliance's own protections in place. Issues and pull requests are welcome.
+
 WattWatch learns how much energy your home (or any device) normally uses and tells you when something is clearly out of the ordinary. You pick what to watch, it learns the pattern, and it only alerts once it trusts the data.
 
 It learns from the **long-term statistics Home Assistant already keeps**. If you have history, it is confident on day one. New sensors go through a learning period, and the *Confidence* sensor shows how far along it is.
@@ -59,6 +62,7 @@ To remove WattWatch, delete its monitors in **Settings → Devices & services**,
 | **Running too long** (cycles) | The water heater has been heating for 3 h, when a normal cycle takes 45 min and the longest normal ones about 1 h. Checked every minute from the power sensor, so the alert comes while it is still running. |
 | **Cycle much longer than normal** (cycles) | A finished cycle took at least 1.5× the longest normal cycles. |
 | **Base load going up** | At night (01h–06h) the home has drawn 260 W for 3 nights in a row, when 140 W is normal. Something new is always on, or an appliance is faulty. |
+| **Slow wear** (optional, appliances with a thermostat) | Over the last months the water heater went from reheating 3 times a day to 4, with nobody using hot water; or the fridge draws 40 W at night when it drew 30 W in the same month last year. See [Slow wear](#slow-wear). |
 
 ### Few, trustworthy alerts
 
@@ -88,7 +92,8 @@ For each monitor you can set:
 - **Notifications** (optional): any `notify` service. On phones (`mobile_app_*`) the notification has a *Snooze 24h* button.
 - **Pause entity** (optional): for example a guests switch. While it is on, nothing is reported, and those days are not used for learning.
 - **Holiday calendar** and **word in the event title** (optional): days with an event whose title contains the word (default *Vacation*, or *Férias* in Portuguese; case and accents do not matter) are holidays. See [Holidays](#holidays).
-- **Outdoor temperature** (optional): explains heating and cooling. A cold day is only an anomaly if consumption is above what is normal *for that temperature*. WattWatch fits a robust line (consumption vs temperature) on recent history and only uses it when it clearly explains the data. It uses the coldest half of the last 24 hours, so a sensor that gets direct sun during the day still works. The page shows temperatures in the unit Home Assistant is set to (°C or °F).
+- **Temperature** (optional) and **where it is measured** (outdoors, or next to the appliance). The outdoor temperature explains heating and cooling. A cold day is only an anomaly if consumption is above what is normal *for that temperature*. WattWatch fits a robust line (consumption vs temperature) on recent history and only uses it when it clearly explains the data. It uses the coldest half of the last 24 hours, so a sensor that gets direct sun during the day still works. The page shows temperatures in the unit Home Assistant is set to (°C or °F). For [slow wear](#slow-wear), a sensor next to the appliance is the better choice.
+- **Watch for slow wear** (appliances: *Always on* and *Cycles*): see [Slow wear](#slow-wear). Off by default; turn it on for fridges, freezers and water heaters.
 - **People who count** (optional): `person`, `device_tracker` or presence `binary_sensor` entities. Each day is compared with recent days of similar occupancy (who was home, and for how long), so a weekend with everyone in is compared with others like it. It also enables the **home empty** alert.
 - **Sensitivity**: *Low* (the default) gives few, trustworthy alerts; *Normal* and *High* give more. Every limit it sets can be changed by hand (see below).
 
@@ -122,6 +127,7 @@ The limits in use are shown in the `limits` attribute of the monitor's Status se
 | Deviation today | consumption so far vs normal so far (%) |
 | Base load | last night's base load (W), with the normal value as an attribute |
 | Confidence | how much the monitor trusts what it learned (%) |
+| Slow wear | only with *Watch for slow wear*: how much more the appliance works than its reference (%), with the indicator, the reference, last year and the state (`learning`, `ok`, `drift`) as attributes |
 | Snooze notifications 24h / Evaluate now / Send test notification | buttons |
 
 ## "It's normal"
@@ -134,6 +140,7 @@ Every alert can be marked as normal: from the notification (*It's normal* button
 | Base load going up | The new level becomes the normal one: base load is learned again from the night it started. |
 | Running too long / long cycle | Cycles up to that length are fine from now on. |
 | Stopped | The stop was intended (e.g. defrosting): nothing else changes. |
+| Slow wear | The current level becomes the reference (for example after a repair you are happy with, or a new appliance). |
 
 ## Dashboard card
 
@@ -172,6 +179,42 @@ The Status sensor shows `holiday` and has an `on_holiday` attribute. Monitors of
 
 An appliance set to start after you leave (a dishwasher, a washing machine) can look like something left on. Add its energy sensor to **Appliances that may run while nobody is home** in the Advanced step of the home's monitor: its consumption is then subtracted for the home-empty alert, on holiday or not. Leave heaters and the oven out of that list; leaving them on is what the alert is for.
 
+## Slow wear
+
+An appliance with a thermostat (water heater, fridge, freezer) can wear out slowly: insulation, a door seal, a thermostat, a dirty condenser. It then works a little more every month. No single day looks odd, and the usual "normal" (the last few weeks) follows the drift, so the other checks never see it. *Watch for slow wear* keeps one number per day for months and compares it with the past.
+
+**What is measured** (higher is worse):
+
+| Kind | Indicator | Why |
+|---|---|---|
+| Always on (fridge, freezer) | mean power at night, 01h–06h (W) | nobody opens the door at night: it is what the appliance needs just to keep cold |
+| Cycles (water heater) | maintenance reheats per day | from the time between two short reheats in a row with no use in between: how fast the water cools down on its own. Showers and washing up don't count. |
+
+WattWatch keeps this number itself, once a day, for over two years, so it does not depend on how long Home Assistant keeps its history. When turned on, it fills in the past it can find: years of night power from the long-term statistics (hourly, kept forever), and the last weeks of reheats from the 5-minute statistics (kept as long as the recorder keeps history, 10 days by default).
+
+**What it is compared with:**
+
+- **The same time last year** (±15 days), when there is a year of history. This weighs most (70%), because it is the same season.
+- **The 3 months before** the period being judged (30%, or all of it while there is no year of history).
+- **Temperature**, when the monitor has one: how much the indicator depends on it is learned from the past, and both sides are corrected to the same temperature, so a colder winter does not look like wear. A sensor **next to the appliance** explains much more than the outdoor temperature (which reaches the appliance late, dampened by the house), so its correction counts more. The weight is learned from the data (how much of the variation the temperature explains); with the outdoor temperature the correction is also capped at ±15%, so a cold spell cannot hide real wear.
+
+**When it warns:**
+
+| Sensitivity | Warns from |
+|---|---|
+| Low | +25% |
+| Normal | +20% |
+| High | +15% |
+
+- Both the median of the **last 3 weeks** and the median of the **last week** must be above the limit, so one bad week, or something already getting better, is not enough.
+- Without a year of history it needs **60 days** of data and **10% more** (+35% on *Low*).
+- It warns once, then again only if it gets another **15%** worse. When it is back to normal, a new rise is told again.
+- **It's normal** accepts the current level as the reference (after a repair, or a new appliance).
+
+Example: a water heater that needed 3 maintenance reheats a day a year ago and now needs 4 (+33%): *"It reheats more and more often with no use: ~4.0 times a day (every 6.0 h); the same month last year it was ~3.0 (every 8.0 h) (+33%). The insulation or the thermostat may be wearing out."*
+
+Leave it off for appliances that only run when someone starts them (machines, oven, heaters): their use changes with people, not with wear.
+
 ## WattWatch page
 
 The integration adds a **WattWatch** page to the sidebar (nothing to install). On top, the same verdict as the card. Two tabs:
@@ -182,6 +225,7 @@ The integration adds a **WattWatch** page to the sidebar (nothing to install). O
   - **Last 14 days** (total monitors): each day against its normal, days that alerted in red, paused and holiday days in grey;
   - **Nights**: the base load of each night against normal;
   - **Recent cycles** (appliances): the length of each cycle, with the typical length and the warning limit;
+  - **Slow wear** (when on): the last 12 months of the indicator against the same months a year before, the reference in use and the temperature effect;
   - **What it learned**: history used, confidence, sensitivity, the temperature and people effects, holidays, the limits in use, your feedback and the sensors it measures.
   - **Evaluate now** and a shortcut to the monitor's settings.
 - **Alerts**: every alert sent, by day, and whether it was marked normal.

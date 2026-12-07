@@ -44,6 +44,8 @@ from .const import (
     CONF_SENSITIVITY,
     CONF_SOURCE,
     CONF_TEMPERATURE_ENTITY,
+    CONF_TEMPERATURE_LOCATION,
+    CONF_DRIFT,
     CYCLE_HISTORY_DAYS,
     CYCLE_MERGE_MINUTES,
     DEFAULT_KIND,
@@ -76,6 +78,7 @@ from .engine import (
     Feedback,
     Overrides,
     DETECTOR_RUNNING_LONG,
+    KIND_ALWAYS_ON,
     KIND_CYCLES,
     CycleProfile,
     check_cycles,
@@ -91,6 +94,18 @@ from .engine import (
     backtest,
     group_by_day,
     group_temps,
+)
+from .drift import (
+    DETECTOR_DRIFT,
+    INDICATOR_NIGHT_W,
+    INDICATOR_REHEATS,
+    KEEP_DAYS as DRIFT_KEEP_DAYS,
+    THRESHOLDS as DRIFT_THRESHOLDS,
+    DriftResult,
+    daily_temperature,
+    evaluate as drift_evaluate,
+    maintenance_reheats,
+    night_power,
 )
 from .messages import format_message, format_title
 
@@ -266,6 +281,9 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self.holidays: set[date] = set()  # days marked as holidays in the calendar
         self.on_holiday = False
         self.ignored: Days | None = None  # appliances allowed to run while nobody is home
+        self.drift: DriftResult | None = None  # slow wear (appliances with a thermostat)
+        self._cycles: list = []  # last cycles found (cycles monitors), for the slow-wear indicator
+        self._drift_finding: Finding | None = None
 
     # ------------------------------------------------------------- config
 
@@ -349,6 +367,12 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             if self._live_findings and self._live_findings[0].key == key:
                 minutes = max(minutes, float(self._live_findings[0].value))
             fb["cycle_accept_minutes"] = max(float(fb.get("cycle_accept_minutes") or 0), minutes)
+        elif detector == DETECTOR_DRIFT:
+            state = self._state.setdefault("drift", {})
+            if self.drift and self.drift.current is not None:
+                state["accepted"] = round(self.drift.current, 3)
+            state["alerted"] = None
+            self._drift_finding = None
         # DETECTOR_STOPPED: nothing to learn, the stop was intended
         for item in self._state.get("history", []):
             if item.get("key") == key:
@@ -537,6 +561,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             return []
         threshold = power_threshold(samples)
         cycles = find_cycles(samples, threshold, merge_gap_minutes=CYCLE_MERGE_MINUTES)
+        self._cycles = cycles
         profile = learn_cycles(cycles, threshold, now)
         accept = self.feedback().cycle_accept_minutes
         if accept and profile.limit_minutes:
@@ -743,6 +768,105 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             return STATUS_LEARNING
         return STATUS_MONITORING
 
+    # ------------------------------------------------------------ slow wear
+
+    @property
+    def uses_drift(self) -> bool:
+        kind = self.options.get(CONF_KIND, DEFAULT_KIND)
+        if not self.options.get(CONF_DRIFT) or kind not in (KIND_ALWAYS_ON, KIND_CYCLES):
+            return False
+        return kind != KIND_CYCLES or bool(self.options.get(CONF_POWER_ENTITY))
+
+    @property
+    def drift_indicator(self) -> str:
+        return INDICATOR_REHEATS if self.options.get(CONF_KIND) == KIND_CYCLES else INDICATOR_NIGHT_W
+
+    async def _async_drift(self, now: datetime, sources: dict[str, int], paused: bool) -> list[Finding]:
+        """Keep the daily slow-wear indicator and compare it with last year and the months before."""
+        if not self.uses_drift:
+            self.drift = None
+            return []
+        indicator = self.drift_indicator
+        state = self._state.get("drift") or {}
+        if state.get("indicator") != indicator:
+            state = {"indicator": indicator, "days": {}}
+        stored: dict[str, list] = state.setdefault("days", {})
+        first = not stored
+        location = self.options.get(CONF_TEMPERATURE_LOCATION, "outdoor")
+
+        if indicator == INDICATOR_NIGHT_W:
+            days = self.days
+            if first:  # the hourly long-term statistics go back a long way: fill the past
+                days, _ = await self.async_fetch_days(sources, DRIFT_KEEP_DAYS // 2)
+            values = night_power(days)
+        else:
+            values = maintenance_reheats(self._cycles)
+        temps = self.temps
+        if first and self.options.get(CONF_TEMPERATURE_ENTITY):
+            temps = await self.async_fetch_temps(DRIFT_KEEP_DAYS // 2 if indicator == INDICATOR_NIGHT_W else 40)
+        day_temps = daily_temperature(temps, location)
+
+        today = now.date()
+        excluded = self._excluded_days()
+        for day, value in values.items():
+            if day >= today or day in excluded:
+                continue
+            temp = day_temps.get(day)
+            stored[day.isoformat()] = [round(value, 3), None if temp is None else round(temp, 2)]
+        for key, item in stored.items():  # a temperature that arrived later
+            if item[1] is None:
+                try:
+                    temp = day_temps.get(date.fromisoformat(key))
+                except ValueError:
+                    continue
+                if temp is not None:
+                    item[1] = round(temp, 2)
+        cutoff = (today - timedelta(days=DRIFT_KEEP_DAYS)).isoformat()
+        state["days"] = {k: v for k, v in sorted(stored.items()) if k >= cutoff}
+        self._state["drift"] = state
+
+        history: dict[date, tuple[float, float | None]] = {}
+        for key, (value, temp) in state["days"].items():
+            try:
+                history[date.fromisoformat(key)] = (value, temp)
+            except ValueError:
+                continue
+        sensitivity = self.options.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY)
+        result = await self.hass.async_add_executor_job(
+            drift_evaluate,
+            history,
+            indicator,
+            today,
+            sensitivity,
+            location,
+            state.get("accepted"),
+            state.get("alerted"),
+        )
+        self.drift = result
+        threshold = DRIFT_THRESHOLDS.get(sensitivity, DRIFT_THRESHOLDS["low"]) * 100
+        if state.get("alerted") and result.deviation_pct is not None and result.deviation_pct < threshold / 2:
+            state["alerted"] = None  # back to normal: a new rise will be told again
+        if self._drift_finding and self._drift_finding.day != today:
+            self._drift_finding = None
+        if result.triggered and not paused:
+            state["alerted"] = round(result.current, 3)
+            self._drift_finding = Finding(
+                key=f"{DETECTOR_DRIFT}:{today.isoformat()}",
+                detector=DETECTOR_DRIFT,
+                day=today,
+                value=round(result.current, 2),
+                expected=round(result.reference, 2),
+                unit="W" if indicator == INDICATOR_NIGHT_W else "/d",
+                deviation_pct=round(result.deviation_pct, 0),
+                context={
+                    "indicator": indicator,
+                    "uses_year": result.uses_year,
+                    "previous_year": result.previous_year,
+                    "recent_base": result.recent_base,
+                },
+            )
+        return [self._drift_finding] if self._drift_finding else []
+
     def _excluded_days(self) -> set[date]:
         out = set()
         for raw in self._state.get("paused_days", []):
@@ -787,6 +911,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             cycle_findings = await self._async_cycles(now)
             if now.date() not in self._excluded_days():
                 analysis.findings.extend(cycle_findings)
+        analysis.findings.extend(await self._async_drift(now, sources, paused))
         last_alert = self._state.get("last_alert")
         if not paused:
             await self._handle_findings(analysis.findings)
@@ -985,6 +1110,15 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             if self.uses_holidays
             else None,
             "holiday_days": len(self.holidays),
+            "drift": (
+                {
+                    **self.drift.as_dict(),
+                    "location": o.get(CONF_TEMPERATURE_LOCATION, "outdoor") if o.get(CONF_TEMPERATURE_ENTITY) else None,
+                    "accepted": (self._state.get("drift") or {}).get("accepted"),
+                }
+                if self.uses_drift and self.drift
+                else None
+            ),
             "away_ignore": [
                 {"id": eid, "name": (st.name if (st := self.hass.states.get(eid)) else eid)}
                 for eid in (o.get(CONF_AWAY_IGNORE) or [])

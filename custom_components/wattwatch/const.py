@@ -20,6 +20,9 @@ CONF_OCCUPANCY: Final = "occupancy_entities"
 CONF_HOLIDAY_CALENDAR: Final = "holiday_calendar"
 CONF_HOLIDAY_KEYWORD: Final = "holiday_keyword"
 CONF_AWAY_IGNORE: Final = "away_ignore_entities"  # appliances that may run while nobody is home
+CONF_TEMPERATURE_LOCATION: Final = "temperature_location"  # outdoor | appliance
+CONF_DRIFT: Final = "drift_enabled"  # watch for slow wear (appliances with a thermostat)
+TEMPERATURE_LOCATIONS: Final = ["outdoor", "appliance"]
 
 # Advanced limits (options flow). Empty = from the sensitivity.
 CONF_ADV_AWAY_W: Final = "away_extra_w"
