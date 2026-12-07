@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 — 2026-12-07
+
+- Slow wear: adding or changing the temperature sensor now fills in the temperature of every stored day (not only the last weeks), so last year's comparison is corrected too.
+
 ## 0.7.0 — 2026-12-07
 
 - **Slow wear** (optional, per monitor, *Always on* and *Cycles*): warns when an appliance with a thermostat works more and more over months. Indicator: night power (fridge, freezer) or maintenance reheats per day (water heater). Kept daily by WattWatch for over two years (filled from the long-term statistics when turned on), compared with the same time last year (70%) and the 3 months before (30%), corrected for temperature. Warns from +25/20/15% (Low/Normal/High) sustained for 3 weeks; +10% more and 60 days needed without a year of history; warns again only if 15% worse; *It's normal* accepts the new level.

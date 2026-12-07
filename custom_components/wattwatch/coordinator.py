@@ -802,8 +802,24 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         else:
             values = maintenance_reheats(self._cycles)
         temps = self.temps
-        if first and self.options.get(CONF_TEMPERATURE_ENTITY):
-            temps = await self.async_fetch_temps(DRIFT_KEEP_DAYS // 2 if indicator == INDICATOR_NIGHT_W else 40)
+        temp_entity = self.options.get(CONF_TEMPERATURE_ENTITY)
+        if (temp_entity, location) != (state.get("temp_entity"), state.get("temp_location")):
+            # temperature added or changed: redo the temperature of every stored day
+            for item in stored.values():
+                item[1] = None
+            state["temp_entity"], state["temp_location"] = temp_entity, location
+            first = True
+        if first and temp_entity:
+            oldest = min((k for k in stored), default=None)
+            span = 40
+            if indicator == INDICATOR_NIGHT_W:
+                span = DRIFT_KEEP_DAYS // 2
+            if oldest:
+                try:
+                    span = max(span, (now.date() - date.fromisoformat(oldest)).days + 2)
+                except ValueError:
+                    pass
+            temps = await self.async_fetch_temps(min(span, DRIFT_KEEP_DAYS))
         day_temps = daily_temperature(temps, location)
 
         today = now.date()

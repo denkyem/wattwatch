@@ -399,3 +399,56 @@ async def test_slow_wear_off_by_default(recorder_mock, hass: HomeAssistant) -> N
     await hass.async_block_till_done()
     assert entry.runtime_data.drift is None
     assert not [s for s in hass.states.async_all("sensor") if "slow_wear" in s.entity_id or s.entity_id.endswith("_drift")]
+
+
+async def _import_temperature(hass: HomeAssistant, stat_id: str, days: int) -> None:
+    import math
+
+    from homeassistant.util.unit_conversion import TemperatureConverter
+
+    end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    t = end - timedelta(days=days)
+    rows = []
+    while t < end:
+        v = 18 + 4 * math.cos(t.timetuple().tm_yday / 365 * 6.283)
+        rows.append(StatisticData(start=t, mean=v, min=v, max=v))
+        t += timedelta(hours=1)
+    meta = StatisticMetaData(
+        has_sum=False,
+        mean_type=StatisticMeanType.ARITHMETIC,
+        name=None,
+        source="recorder",
+        statistic_id=stat_id,
+        unit_of_measurement="°C",
+        unit_class=TemperatureConverter.UNIT_CLASS,
+    )
+    async_import_statistics(hass, meta, rows)
+    await async_wait_recording_done(hass)
+
+
+async def test_slow_wear_temperature_added_later(recorder_mock, hass: HomeAssistant) -> None:
+    await _import(hass, "sensor.fridge_energy", 200, extra=lambda t, kwh: 0.03)
+    await _import_temperature(hass, "sensor.kitchen_temperature", 200)
+    data = {
+        "source": "entities",
+        "name": "Fridge",
+        "kind": "always_on",
+        "energy_entities": ["sensor.fridge_energy"],
+        "sensitivity": "low",
+        "drift_enabled": True,
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="Fridge", data=data)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    days = entry.runtime_data._state["drift"]["days"]
+    assert len(days) > 150 and all(v[1] is None for v in days.values())
+
+    hass.config_entries.async_update_entry(
+        entry,
+        options={**data, "temperature_entity": "sensor.kitchen_temperature", "temperature_location": "appliance"},
+    )
+    await hass.async_block_till_done()
+    days = entry.runtime_data._state["drift"]["days"]
+    with_temp = [v for v in days.values() if v[1] is not None]
+    assert len(with_temp) > 150  # the old days got their temperature too
