@@ -8,14 +8,18 @@ It learns from the **long-term statistics Home Assistant already keeps**. If you
 
 Requires Home Assistant 2025.8 or newer, with the recorder (on by default). The Energy dashboard is optional; it is only needed to watch the home's consumption as the dashboard computes it.
 
-### With HACS (recommended)
+### With the Marketplace (recommended)
 
-1. In HACS, open the menu (⋮) → **Custom repositories**.
-2. Add `https://github.com/denkyem/wattwatch` with the type **Integration**.
-3. Search for **WattWatch**, open it and choose **Download**.
-4. Restart Home Assistant.
+On Home Assistant 2026.11 or newer:
 
-HACS then offers new versions as they are released.
+1. Go to **Settings → Marketplace**.
+2. Select **Add from link** (top right) and enter `https://github.com/denkyem/wattwatch`. If you are asked for the type, choose **Integration**. Adding a repository by link needs a GitHub account connected to the Marketplace; it asks you to connect one the first time.
+3. Open **WattWatch** and install it.
+4. Restart Home Assistant when the Marketplace asks you to.
+
+The Marketplace then offers new versions as they are released.
+
+On older versions of Home Assistant, the same works with HACS: menu (⋮) → **Custom repositories**, add the link with the type **Integration**, then download **WattWatch** and restart.
 
 ### By hand
 
@@ -34,7 +38,7 @@ To update, replace that folder with the new one and restart.
 
 Add one monitor per thing to watch. The **WattWatch** page appears in the sidebar after the restart, and the dashboard card is available as `custom:wattwatch-card` (see below). Both are served by the integration, so there is nothing else to install.
 
-To remove WattWatch, delete its monitors in **Settings → Devices & services**, then remove it in HACS (or delete the folder) and restart.
+To remove WattWatch, delete its monitors in **Settings → Devices & services**, then remove it in the Marketplace (or HACS, or delete the folder) and restart.
 
 ## Kinds of monitor
 

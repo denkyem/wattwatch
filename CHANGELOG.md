@@ -3,7 +3,7 @@
 ## 0.6.1 — 2026-12-07
 
 - Temperatures on the page and in the attributes follow Home Assistant's unit system (°C or °F); the effect is shown per degree of that unit.
-- README: installation (HACS and by hand), adding a monitor, removing.
+- README: installation (Marketplace, HACS on older versions, or by hand), adding a monitor, removing.
 
 ## 0.6.0 — 2026-12-07
 
