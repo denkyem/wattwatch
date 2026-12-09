@@ -14,6 +14,16 @@ from .engine import (
     Finding,
 )
 from .drift import DETECTOR_DRIFT
+from .solar import (
+    DETECTOR_SHADE,
+    DETECTOR_SOILING,
+    DETECTOR_SOLAR_DROP,
+    DETECTOR_SOLAR_STOPPED,
+    DETECTOR_STRING_VOLTAGE,
+)
+
+MONTHS_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
 def _pt(language: str) -> bool:
@@ -153,4 +163,111 @@ def format_message(monitor: str, finding: Finding, language: str) -> str:
             f"{when} it was ~{ref} (every {hours_ref} h) ({pct}). The insulation or the thermostat may be wearing out."
         )
 
+    if finding.detector in (DETECTOR_SOILING, DETECTOR_SOLAR_DROP, DETECTOR_STRING_VOLTAGE, DETECTOR_SOLAR_STOPPED, DETECTOR_SHADE):
+        return _solar_message(finding, language)
+
     return f"{monitor}: {finding.detector} {value} {finding.unit} ({pct})"
+
+
+def _day(iso: str | None, language: str) -> str:
+    if not iso:
+        return "?"
+    y, m, d = (int(x) for x in iso[:10].split("-"))
+    return f"{d} {MONTHS_PT[m - 1]}" if _pt(language) else f"{MONTHS_EN[m - 1]} {d}"
+
+
+def _money(value: float | None, currency: str | None, language: str) -> str | None:
+    if value is None:
+        return None
+    symbol = {"EUR": "€", "USD": "$", "GBP": "£", "BRL": "R$"}.get(currency or "", currency or "")
+    amount = _num(value, 2, language)
+    return f"{amount} {symbol}" if _pt(language) or symbol == "€" else f"{symbol}{amount}"
+
+
+def _solar_message(finding: Finding, language: str) -> str:
+    pt = _pt(language)
+    ctx = finding.context or {}
+
+    if finding.detector == DETECTOR_SOILING:
+        loss = _num(finding.value, 0, language)
+        since = _day(ctx.get("since"), language)
+        kwh = ctx.get("lost_kwh")
+        money = _money(ctx.get("lost_money"), ctx.get("currency"), language)
+        if pt:
+            how = f"da última chuva forte ({since})" if ctx.get("by_rain") else f"da última limpeza ({since})"
+            lost = ""
+            if kwh:
+                lost = f" Nos últimos 30 dias perderam-se cerca de {_num(kwh, 0, language)} kWh" + (f" ({money})." if money else ".")
+            return (
+                f"Os painéis estão a produzir {loss}% menos do que logo depois {how}.{lost} "
+                f"Não há chuva forte prevista para os próximos 7 dias: vale a pena limpá-los."
+            )
+        how = f"the last heavy rain ({since})" if ctx.get("by_rain") else f"the last cleaning ({since})"
+        lost = ""
+        if kwh:
+            lost = f" About {_num(kwh, 0, language)} kWh were lost in the last 30 days" + (f" ({money})." if money else ".")
+        return (
+            f"The panels produce {loss}% less than right after {how}.{lost} "
+            f"No heavy rain is forecast for the next 7 days: they are worth cleaning."
+        )
+
+    if finding.detector == DETECTOR_SOLAR_DROP:
+        cur, ref = _num(finding.value, 0, language), _num(finding.expected, 0, language)
+        drop = _num(abs(finding.deviation_pct), 0, language)
+        if pt:
+            return (
+                f"A produção caiu de repente {drop}%: nos últimos dias de sol os painéis renderam {cur}% do que a luz "
+                f"permitia, quando o normal é {ref}%. Pode ser um painel avariado, uma sombra nova ou poeira trazida pelo vento."
+            )
+        return (
+            f"Production suddenly dropped {drop}%: on the last sunny days the panels gave {cur}% of what the light allowed, "
+            f"while {ref}% is normal. A panel may be faulty, there may be a new shade, or dust brought by the wind."
+        )
+
+    if finding.detector == DETECTOR_STRING_VOLTAGE:
+        cur, ref = _num(finding.value, 0, language), _num(finding.expected, 0, language)
+        drop = _num(abs(finding.deviation_pct), 0, language)
+        diodes, panels = ctx.get("diodes"), ctx.get("panels")
+        if pt:
+            what = (
+                f" Corresponde a cerca de {diodes} de {3 * panels} secções dos painéis (um díodo de bypass ou parte de um painel)."
+                if diodes and panels
+                else " Pode ser um díodo de bypass, um painel ou uma ligação."
+            )
+            return f"A tensão da string desceu {drop}%: {cur} V, quando o normal é {ref} V.{what} Vale a pena verificar."
+        what = (
+            f" That is about {diodes} of {3 * panels} panel sections (a bypass diode or part of a panel)."
+            if diodes and panels
+            else " A bypass diode, a panel or a connection may be faulty."
+        )
+        return f"The string voltage dropped {drop}%: {cur} V, while {ref} V is normal.{what} Worth checking."
+
+    if finding.detector == DETECTOR_SOLAR_STOPPED:
+        hours = finding.hours or 0
+        exp = _num(finding.expected, 1, language)
+        if pt:
+            return (
+                f"⚠️ Os painéis não produzem nada há {hours} h com o sol já alto (deviam ter dado ~{exp} kWh). "
+                f"O inversor pode ter parado, pode haver uma falha de rede (o inversor desliga-se sem rede) "
+                f"ou o sensor deixou de atualizar."
+            )
+        return (
+            f"⚠️ The panels have produced nothing for {hours} h with the sun up (they should have made ~{exp} kWh). "
+            f"The inverter may have stopped, there may be a power cut (it switches off without the grid), "
+            f"or the sensor stopped updating."
+        )
+
+    if finding.detector == DETECTOR_SHADE:
+        hours = ctx.get("hours") or []
+        span = f"{hours[0]}h–{hours[-1] + 1}h" if hours else "?"
+        loss = _num(finding.value, 0, language)
+        if pt:
+            return (
+                f"Entre as {span} os painéis perdem muito mais do que na mesma altura do ano passado "
+                f"(cerca de {loss}% da produção do dia). Pode ser uma sombra nova (uma árvore que cresceu, uma construção)."
+            )
+        return (
+            f"Between {span} the panels lose much more than at the same time last year "
+            f"(about {loss}% of the day's production). There may be a new shade (a tree that grew, a building)."
+        )
+    return f"{finding.detector}: {finding.value} {finding.unit}"

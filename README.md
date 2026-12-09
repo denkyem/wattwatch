@@ -37,7 +37,8 @@ To update, replace that folder with the new one and restart.
 **Settings → Devices & services → Add integration → WattWatch**, then choose:
 
 - **Home consumption (from the Energy dashboard)**, or
-- **Devices or energy sensors**, for a flat, a sub-meter or a single appliance.
+- **Devices or energy sensors**, for a flat, a sub-meter or a single appliance, or
+- **Solar panels**, to know whether they are producing what the sun allowed (see [Solar panels](#solar-panels)).
 
 Add one monitor per thing to watch. The **WattWatch** page appears in the sidebar after the restart, and the dashboard card is available as `custom:wattwatch-card` (see below). Both are served by the integration, so there is nothing else to install.
 
@@ -50,6 +51,7 @@ To remove WattWatch, delete its monitors in **Settings → Devices & services**,
 | **Total** | a home, a flat | day above normal, unusual hour, base load, home empty (with people) |
 | **Always on** | fridge, freezer, rack | **stopped** (critical alert), day above normal, base load |
 | **Cycles** | water heater, washing machine, dishwasher, heaters | **running too long** (live), **cycle much longer than normal**, day above normal |
+| **Solar panels** | a solar installation (one per string or inverter) | **soiling** (cleaning advice), **sudden drop**, **string voltage**, **stopped with the sun up**, **new shade**, degradation (no alert) |
 
 ## What it detects
 
@@ -141,6 +143,10 @@ Every alert can be marked as normal: from the notification (*It's normal* button
 | Running too long / long cycle | Cycles up to that length are fine from now on. |
 | Stopped | The stop was intended (e.g. defrosting): nothing else changes. |
 | Slow wear | The current level becomes the reference (for example after a repair you are happy with, or a new appliance). |
+| Solar: soiling | No more cleaning advice until the next cleaning (heavy rain or *I cleaned the panels*). |
+| Solar: sudden drop / string voltage | The new level becomes the normal one from the day it started. |
+| Solar: new shade | Those hours of the day are no longer checked. |
+| Solar: stopped | Nothing else changes. |
 
 ## Dashboard card
 
@@ -215,6 +221,47 @@ Example: a water heater that needed 3 maintenance reheats a day a year ago and n
 
 Leave it off for appliances that only run when someone starts them (machines, oven, heaters): their use changes with people, not with wear.
 
+## Solar panels
+
+A day's production only means something next to the sunlight of that day. The **Solar panels** monitor compares, hour by hour, what the panels produced with what their peak power would give with the sunlight that fell on them, corrected for heat (hot panels produce less). That ratio is the **efficiency** (the "performance ratio"). It hides the weather, so what is left are the panels themselves.
+
+### What it needs
+
+| Field | |
+|---|---|
+| Energy produced | energy sensor of the panels or the inverter, with long-term statistics (a lifetime counter is best). Suggested from the Energy dashboard. |
+| Peak power, tilt, orientation | e.g. 6 × 400 W = 2.4 kWp, 30°, 180° (degrees from north: 90 east, 180 south, 270 west). Suggested from the Energy dashboard's solar forecast when it has them. |
+| Inverter maximum power (optional) | hours at the limit are left out. |
+| String voltage and panels in the string (optional) | for the voltage check. |
+| Open-Meteo (on by default) | the sunlight on the panel plane, temperature, cloud cover and rain, for the location set in Home Assistant. Free for non-commercial use, no account or key; the history since the first production is fetched once and kept, then a few calls a day. Off: a clear-sky model is used and only the sunniest days of each fortnight count; rain then comes from an optional weather entity. |
+| Air temperature (optional) | instead of Open-Meteo's. A sensor that gets warmer than the air (sun, a wall) makes hot days look worse than they were. |
+| Price (optional) | any sensor with the price of the moment (single rate, two-rate, dynamic), or a fixed price. Its hourly history values the energy lost to soiling hour by hour. Suggested from the Energy dashboard. |
+
+Several strings or inverters: one monitor each, so a problem in one is not hidden by the others.
+
+### What it watches
+
+Only **sunny days** are used to judge the panels: on cloudy days the sunlight data is too rough.
+
+| Check | How |
+|---|---|
+| **Soiling** | Since the last cleaning (a day with at least 5 mm of rain, or the *I cleaned the panels* button), the efficiency slowly goes down. The loss is the drop from the level of the first sunny days after it. Cleaning is advised when the loss passes 5% on the last sunny days **and** no heavy rain is forecast for the next 7 days (the rain will clean them for free). The alert says how much energy and money was lost in the last 30 days. It warns again only at every further 5%. |
+| **Sudden drop** | Two sunny days in a row below the 3 weeks before by 20/15/10% (Low/Normal/High): a faulty panel, a new shade, or dust brought by the wind. |
+| **String voltage** (optional) | The voltage in good light, brought back to 25 °C, against the month before. One bypass diode of one panel is about 1/(3 × panels) of the string voltage: with 6 panels, a step of about 6%. Warns from 60% of one diode's step. |
+| **Stopped** | Nothing produced for 2 hours with the sun well up. Even under heavy cloud panels make something, so this is the inverter stopped, a power cut (grid-tied inverters switch off without the grid) or the sensor no longer updating. Checked every hour. |
+| **New shade** | Some hours of the day lose much more than the rest, compared with the same weeks last year (a tree that grew, a new building). Needs a year of history. |
+| **Degradation** | The last 12 months against the 12 before. Normal panels lose about 0.5% a year. Shown on the page and as a sensor; no alert. Needs two years of history. |
+
+The limits (5%, 5 mm, the sudden drop) can be changed in the monitor's **Advanced** step.
+
+### Entities
+
+*Status* and *Anomaly* as for every monitor, plus *Expected today* (what clean panels should make today with the forecast sunlight), *Efficiency* (%), *Soiling* (%, with the energy and money lost in the last 30 days, the rain forecast and whether cleaning is advised), *Degradation per year* and the **I cleaned the panels** button (also the `wattwatch.cleaned` action).
+
+### On the page
+
+Efficiency now and right after the last cleaning; today hour by hour against clean panels (and the Energy dashboard's forecast, if there is one); soiling, energy lost and rain coming; the last 30 days against what clean panels would have made (cloudy days faded); production per month against the same month last year, with the sunlight of each; years; the panels and string checks; and how it is set up.
+
 ## WattWatch page
 
 The integration adds a **WattWatch** page to the sidebar (nothing to install). On top, the same verdict as the card. Two tabs:
@@ -226,6 +273,7 @@ The integration adds a **WattWatch** page to the sidebar (nothing to install). O
   - **Nights**: the base load of each night against normal;
   - **Recent cycles** (appliances): the length of each cycle, with the typical length and the warning limit;
   - **Slow wear** (when on): the last 12 months of the indicator against the same months a year before, the reference in use and the temperature effect;
+  - **Solar panels**: see [Solar panels](#solar-panels);
   - **What it learned**: history used, confidence, sensitivity, the temperature and people effects, holidays, the limits in use, your feedback and the sensors it measures.
   - **Evaluate now** and a shortcut to the monitor's settings.
 - **Alerts**: every alert sent, by day, and whether it was marked normal.
@@ -240,6 +288,7 @@ The page talks to Home Assistant through the WebSocket commands `wattwatch/monit
 |---|---|---|
 | `wattwatch.mark_normal` | a monitor's Status sensor | the last alert was normal |
 | `wattwatch.snooze` | a monitor's Status sensor | no notifications for 24 h |
+| `wattwatch.cleaned` | a solar monitor's Status sensor | the panels were cleaned today |
 
 ## Event
 
@@ -249,7 +298,7 @@ Every finding fires `wattwatch_anomaly`, even when notifications are snoozed. Ex
 event_type: wattwatch_anomaly
 data:
   monitor: Home
-  detector: daily            # daily | daily_final | base_load
+  detector: daily            # daily | daily_final | base_load | hour | away | stopped | running_long | cycle_long | drift | soiling | solar_drop | string_voltage | solar_stopped | shade
   day: "2026-12-04"
   value: 9.1
   expected: 5.2

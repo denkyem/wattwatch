@@ -24,6 +24,18 @@
       },
       "drift": {
         "default": "mdi:chart-timeline-variant-shimmer"
+      },
+      "solar_expected_today": {
+        "default": "mdi:solar-power-variant"
+      },
+      "solar_efficiency": {
+        "default": "mdi:solar-panel"
+      },
+      "soiling": {
+        "default": "mdi:spray-bottle"
+      },
+      "degradation": {
+        "default": "mdi:chart-line-variant"
       }
     },
     "binary_sensor": {
@@ -43,6 +55,9 @@
       },
       "mark_normal": {
         "default": "mdi:check-circle-outline"
+      },
+      "cleaned": {
+        "default": "mdi:spray-bottle"
       }
     }
   },
@@ -52,6 +67,9 @@
     },
     "snooze": {
       "service": "mdi:bell-sleep"
+    },
+    "cleaned": {
+      "service": "mdi:spray-bottle"
     }
   }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0 — 2026-12-09
+
+- **Solar panels**, a new kind of monitor: compares the production hour by hour with the sunlight that fell on the panels (Open-Meteo, on by default; or a clear-sky model), corrected for heat, and judges the panels on sunny days only.
+  - **Soiling**: loss since the last cleaning (heavy rain or the new *I cleaned the panels* button); advises cleaning from 5% when no heavy rain is forecast for the next 7 days, with the energy and money lost in the last 30 days (price sensor of the moment, hourly, or a fixed price).
+  - **Sudden drop** (two sunny days well below the weeks before), **string voltage** (optional sensor; one bypass diode or panel less), **stopped with the sun up** (hourly), **new shade** (hours of the day against last year), **degradation** per year (no alert).
+  - Sensors *Expected today*, *Efficiency*, *Soiling*, *Degradation per year*; `wattwatch.cleaned` action; a solar section on the WattWatch page (today, soiling, last 30 days, months against last year with the sunlight, years, panels and string, setup) and a row on the card.
+  - Everything is set up in the UI; defaults come from the Energy dashboard and its solar forecast; limits in the Advanced step.
+
 ## 0.7.3 — 2026-12-07
 
 - Icon and logo (light and dark), shown on the integration page from Home Assistant 2026.3 (`brand/` folder).

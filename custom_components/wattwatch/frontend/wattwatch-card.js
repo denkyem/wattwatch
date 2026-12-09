@@ -1,5 +1,5 @@
 /* WattWatch card: one verdict line, active alerts, then one compact row per monitor. */
-const WW_VERSION = "0.6.0";
+const WW_VERSION = "0.7.0";
 
 const T = {
   en: {
@@ -14,6 +14,7 @@ const T = {
     tip_today: "Today until {h}h: {a} kWh, normal {e} kWh", tip_base: "Base load {b} W, normal {n} W",
     tip_cycle: "Typical cycle {t} min, warns after {l} min",
     tip_holiday: "On holiday: only the safety alerts",
+    tip_solar: "Efficiency {r}% (clean {c}%)", tip_soiling: "Soiling {s}%",
   },
   pt: {
     all_ok: "Tudo normal",
@@ -27,11 +28,13 @@ const T = {
     tip_today: "Hoje até às {h}h: {a} kWh, normal {e} kWh", tip_base: "Consumo de base {b} W, normal {n} W",
     tip_cycle: "Ciclo típico {t} min, avisa ao fim de {l} min",
     tip_holiday: "De férias: só os alertas de segurança",
+    tip_solar: "Eficiência {r}% (limpos {c}%)", tip_soiling: "Sujidade {s}%",
   },
 };
 
 function iconFor(a) {
   const n = String(a.monitor || "").toLowerCase();
+  if (a.kind === "solar") return "mdi:solar-panel";
   if (a.kind === "total") return /duplex|apart|flat|sót|sot/.test(n) ? "mdi:home-city-outline" : "mdi:home-lightning-bolt-outline";
   if (/arca|freez|congel/.test(n)) return "mdi:fridge-industrial-outline";
   if (/frig|fridge/.test(n)) return "mdi:fridge-outline";
@@ -86,12 +89,12 @@ class WattWatchCard extends HTMLElement {
     if (Array.isArray(this._config.entities) && this._config.entities.length) {
       return this._config.entities.filter((id) => this._hass.states[id]);
     }
-    const order = { total: 0, always_on: 1, cycles: 2 };
+    const order = { total: 0, solar: 1, always_on: 2, cycles: 3 };
     return Object.keys(this._hass.states)
       .filter((id) => id.startsWith("sensor.") && this._hass.states[id].attributes.wattwatch === true)
       .sort((a, b) => {
         const sa = this._hass.states[a].attributes, sb = this._hass.states[b].attributes;
-        return (order[sa.kind] ?? 3) - (order[sb.kind] ?? 3) || String(sa.monitor).localeCompare(String(sb.monitor));
+        return (order[sa.kind] ?? 4) - (order[sb.kind] ?? 4) || String(sa.monitor).localeCompare(String(sb.monitor));
       });
   }
 
@@ -119,7 +122,16 @@ class WattWatchCard extends HTMLElement {
     let value = "";
     const tip = [];
 
-    if (a.kind === "cycles") {
+    if (a.kind === "solar") {
+      const sol = a.solar || {};
+      if (sol.ratio_now !== null && sol.ratio_now !== undefined) {
+        const dirty = sol.recommend_cleaning;
+        const fault = sol.status === "fault";
+        value = `<span class="dev ${fault ? "bad" : dirty ? "warn" : ""}">${this._num(sol.ratio_now, 0)}%</span>`;
+        tip.push(this._t("tip_solar", { r: this._num(sol.ratio_now, 0), c: this._num(sol.ratio_clean, 0) }));
+        if (sol.soiling_pct !== null && sol.soiling_pct !== undefined) tip.push(this._t("tip_soiling", { s: this._num(sol.soiling_pct, 1) }));
+      }
+    } else if (a.kind === "cycles") {
       const now = a.current_cycle_minutes;
       const typical = a.cycle_typical_minutes;
       if (now !== null && now !== undefined) {

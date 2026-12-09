@@ -37,10 +37,10 @@ def async_register(hass: HomeAssistant) -> None:
 @websocket_api.websocket_command({vol.Required("type"): "wattwatch/monitors"})
 @callback
 def ws_monitors(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    order = {"total": 0, "always_on": 1, "cycles": 2}
+    order = {"total": 0, "solar": 1, "always_on": 2, "cycles": 3}
     items = sorted(
         (c.summary() for c in _coordinators(hass)),
-        key=lambda m: (order.get(m["kind"], 3), m["name"].lower()),
+        key=lambda m: (order.get(m["kind"], 4), m["name"].lower()),
     )
     connection.send_result(msg["id"], {"monitors": items})
 
@@ -70,7 +70,7 @@ def ws_alerts(hass: HomeAssistant, connection: websocket_api.ActiveConnection, m
     {
         vol.Required("type"): "wattwatch/action",
         vol.Required("entry_id"): str,
-        vol.Required("action"): vol.In(["refresh", "mark_normal", "snooze"]),
+        vol.Required("action"): vol.In(["refresh", "mark_normal", "snooze", "cleaned"]),
         vol.Optional("key"): str,
     }
 )
@@ -86,4 +86,6 @@ async def ws_action(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         await coordinator.async_mark_normal(msg.get("key"))
     elif msg["action"] == "snooze":
         await coordinator.async_snooze()
+    elif msg["action"] == "cleaned":
+        await coordinator.async_cleaned()
     connection.send_result(msg["id"], coordinator.summary())

@@ -8,3 +8,8 @@ snooze:
     entity:
       integration: wattwatch
       domain: sensor
+cleaned:
+  target:
+    entity:
+      integration: wattwatch
+      domain: sensor

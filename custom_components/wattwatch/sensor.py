@@ -9,6 +9,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOf
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import WattWatchConfigEntry
 from .const import ADVANCED_BY_KIND, CONF_KIND, DEFAULT_KIND, STATUSES
@@ -23,6 +24,18 @@ async def async_setup_entry(
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service("mark_normal", {}, "async_mark_normal")
     platform.async_register_entity_service("snooze", {}, "async_snooze")
+    platform.async_register_entity_service("cleaned", {}, "async_cleaned")
+    if coordinator.is_solar:
+        async_add_entities(
+            [
+                StatusSensor(coordinator, "status"),
+                SolarExpectedTodaySensor(coordinator, "solar_expected_today"),
+                SolarEfficiencySensor(coordinator, "solar_efficiency"),
+                SoilingSensor(coordinator, "soiling"),
+                DegradationSensor(coordinator, "degradation"),
+            ]
+        )
+        return
     async_add_entities(
         [
             StatusSensor(coordinator, "status"),
@@ -44,6 +57,9 @@ class StatusSensor(WattWatchEntity, SensorEntity):
 
     async def async_snooze(self) -> None:
         await self.coordinator.async_snooze()
+
+    async def async_cleaned(self) -> None:
+        await self.coordinator.async_cleaned()
 
     @property
     def native_value(self) -> str | None:
@@ -97,6 +113,7 @@ class StatusSensor(WattWatchEntity, SensorEntity):
             "sources": data.sources,
             "hours_of_data": data.hours_of_data,
             **self._cycles(),
+            **({"solar": coordinator.solar.result.as_dict()} if coordinator.solar and coordinator.solar.result else {}),
         }
 
     def _cycles(self) -> dict[str, Any]:
@@ -227,3 +244,106 @@ class DriftSensor(WattWatchEntity, SensorEntity):
             "compares_with_last_year": d.uses_year,
             "days_of_history": d.days,
         }
+
+
+class _SolarSensor(WattWatchEntity, SensorEntity):
+    @property
+    def result(self):
+        return self.coordinator.solar.result if self.coordinator.solar else None
+
+
+class SolarExpectedTodaySensor(_SolarSensor):
+    """What clean panels should produce today with today's forecast sunlight."""
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 1
+
+    @property
+    def native_value(self) -> float | None:
+        solar = self.coordinator.solar
+        return solar.summary(dt_util.now()).get("expected_today") if solar else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        solar = self.coordinator.solar
+        if not solar:
+            return {}
+        s = solar.summary(dt_util.now())
+        return {"produced_so_far": s.get("produced_today")}
+
+
+class SolarEfficiencySensor(_SolarSensor):
+    """Performance ratio of the last clear days: production / what the sunlight allowed."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    @property
+    def native_value(self) -> float | None:
+        r = self.result
+        return None if not r or r.ratio_now is None else round(r.ratio_now * 100, 1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        r = self.result
+        if not r:
+            return {}
+        d = r.as_dict()
+        return {
+            "clean_level": d["ratio_clean"],
+            "clear_days": d["clear_days"],
+            "source": d["mode"],
+            "sudden_drop_pct": d["drop_pct"],
+            "string_voltage": d["voltage_now"],
+            "string_voltage_normal": d["voltage_ref"],
+            "shaded_hours": d["shade_hours"],
+        }
+
+
+class SoilingSensor(_SolarSensor):
+    """Loss since the last cleaning (heavy rain or by hand)."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 1
+
+    @property
+    def native_value(self) -> float | None:
+        r = self.result
+        return None if not r or r.soiling_pct is None else round(r.soiling_pct, 1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        r = self.result
+        solar = self.coordinator.solar
+        if not r or not solar:
+            return {}
+        return {
+            "since": r.soiling_since.isoformat() if r.soiling_since else None,
+            "since_rain": r.soiling_since_rain,
+            "cleaning_recommended": r.recommend_cleaning,
+            "rain_next_7_days_mm": None if r.rain_next_mm is None else round(r.rain_next_mm, 1),
+            "lost_last_30_days_kwh": None if solar.loss_kwh is None else round(solar.loss_kwh, 1),
+            "lost_last_30_days_money": None if solar.loss_money is None else round(solar.loss_money, 2),
+            "currency": self.hass.config.currency,
+        }
+
+
+class DegradationSensor(_SolarSensor):
+    """The last 12 months against the 12 before (needs two years of history)."""
+
+    _attr_native_unit_of_measurement = "%/yr"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_suggested_display_precision = 1
+
+    @property
+    def native_value(self) -> float | None:
+        r = self.result
+        return None if not r or r.degradation_pct_year is None else round(r.degradation_pct_year, 1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        r = self.result
+        return {"days_of_history": r.degradation_days} if r else {}

@@ -452,3 +452,181 @@ async def test_slow_wear_temperature_added_later(recorder_mock, hass: HomeAssist
     days = entry.runtime_data._state["drift"]["days"]
     with_temp = [v for v in days.values() if v[1] is not None]
     assert len(with_temp) > 150  # the old days got their temperature too
+
+
+# ------------------------------------------------------------------ solar panels
+
+
+def _solar_payload(hass: HomeAssistant, days: int) -> dict:
+    from custom_components.wattwatch.solar import clear_sky_poa
+
+    end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0) + timedelta(days=8)
+    start = end - timedelta(days=days + 8)
+    times, gti, temp, cloud, rain = [], [], [], [], []
+    t = start
+    while t < end:
+        times.append(int((t + timedelta(hours=1)).timestamp()))
+        gti.append(round(clear_sky_poa(t, hass.config.latitude, hass.config.longitude, 30, 160), 1))
+        temp.append(15.0)
+        cloud.append(5)
+        rain.append(0.0)
+        t += timedelta(hours=1)
+    return {
+        "hourly": {
+            "time": times,
+            "global_tilted_irradiance": gti,
+            "temperature_2m": temp,
+            "cloud_cover": cloud,
+            "precipitation": rain,
+        }
+    }
+
+
+async def _import_solar(hass: HomeAssistant, stat_id: str, days: int, pr: float = 0.85) -> None:
+    from custom_components.wattwatch.solar import clear_sky_poa, reference_kwh
+
+    end = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+    start = end - timedelta(days=days)
+    rows, total, t = [], 0.0, start
+    while t < end:
+        poa = clear_sky_poa(t, hass.config.latitude, hass.config.longitude, 30, 160)
+        total += reference_kwh(poa, 15.0, 2.4) * pr
+        rows.append(StatisticData(start=t, state=total, sum=total))
+        t += timedelta(hours=1)
+    meta = StatisticMetaData(
+        has_sum=True,
+        mean_type=StatisticMeanType.NONE,
+        name=None,
+        source="recorder",
+        statistic_id=stat_id,
+        unit_of_measurement="kWh",
+        unit_class=EnergyConverter.UNIT_CLASS,
+    )
+    async_import_statistics(hass, meta, rows)
+    await async_wait_recording_done(hass)
+
+
+async def test_config_flow_solar(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert "solar" in result["menu_options"]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "solar"})
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "solar"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"name": "  ", "production_entity": "sensor.pv_energy", "kwp": 2.4, "tilt": 30, "azimuth": 160}
+    )
+    assert result["errors"] == {"base": "no_name"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "name": "Painéis",
+            "production_entity": "sensor.pv_energy",
+            "kwp": 2.4,
+            "tilt": 30,
+            "azimuth": 160,
+            "panels_in_string": 6,
+            "voltage_entity": "sensor.pv_voltage",
+            "price_entity": "sensor.price",
+            "sensitivity": "low",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    data = result["data"]
+    assert data["kind"] == "solar" and data["source"] == "solar" and data["open_meteo"] is True
+    assert data["panels_in_string"] == 6 and data["price_entity"] == "sensor.price"
+
+
+async def test_solar_monitor(recorder_mock, hass: HomeAssistant, hass_ws_client, aioclient_mock) -> None:
+    hass.config.latitude, hass.config.longitude = 38.72, -9.14
+    await _import_solar(hass, "sensor.pv_energy", 40)
+    payload = _solar_payload(hass, 45)
+    aioclient_mock.get("https://archive-api.open-meteo.com/v1/archive", json=payload)
+    aioclient_mock.get("https://api.open-meteo.com/v1/forecast", json=payload)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Painéis",
+        data={
+            "source": "solar",
+            "kind": "solar",
+            "name": "Painéis",
+            "production_entity": "sensor.pv_energy",
+            "kwp": 2.4,
+            "tilt": 30,
+            "azimuth": 160,
+            "open_meteo": True,
+            "price_fixed": 0.19,
+            "sensitivity": "low",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    calls = [str(c[1]) for c in aioclient_mock.mock_calls]
+    assert any("archive-api" in c for c in calls) and any("api.open-meteo.com/v1/forecast" in c for c in calls)
+    assert any("azimuth=-20" in c and "tilt=30" in c for c in calls)
+
+    coordinator = entry.runtime_data
+    result = coordinator.solar.result
+    assert result is not None and result.status == "ok", result
+    assert abs(result.ratio_now - 0.85) < 0.03
+    assert not result.findings
+    states = {s.entity_id: s for s in hass.states.async_all() if "paineis" in s.entity_id}
+    status = next(s for e, s in states.items() if e.startswith("sensor.") and ("status" in e or "estado" in e))
+    assert status.state == "monitoring"
+    efficiency = next(s for e, s in states.items() if "efficiency" in e or "eficiencia" in e)
+    assert 80 < float(efficiency.state) < 90
+    assert any(e.startswith("button.") and ("cleaned" in e or "limpei" in e) for e in states)
+    assert not any("base_load" in e for e in states)
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "wattwatch/detail", "entry_id": entry.entry_id})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    detail = msg["result"]
+    assert detail["kind"] == "solar" and detail["solar"]["clear_days"] >= 30
+    assert len(detail["solar_days"]) == 30 and detail["solar_months"]
+    assert detail["solar_config"]["kwp"] == 2.4
+
+    await client.send_json_auto_id({"type": "wattwatch/action", "entry_id": entry.entry_id, "action": "cleaned"})
+    msg = await client.receive_json()
+    assert msg["success"]
+    assert coordinator._state["solar"]["cleanings"] == [dt_util.now().date().isoformat()]
+
+    # the weather is kept: a second run does not fetch the history again
+    before = len(aioclient_mock.mock_calls)
+    await coordinator.async_refresh()
+    after = [str(c[1]) for c in aioclient_mock.mock_calls[before:]]
+    assert not any("archive-api" in c for c in after)
+
+
+async def test_solar_options_flow(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Painéis",
+        data={
+            "source": "solar",
+            "kind": "solar",
+            "name": "Painéis",
+            "production_entity": "sensor.pv_energy",
+            "kwp": 2.4,
+            "tilt": 30,
+            "azimuth": 160,
+            "open_meteo": False,
+            "sensitivity": "low",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init_solar"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"name": "Painéis", "production_entity": "sensor.pv_energy", "kwp": 2.4, "tilt": 30, "azimuth": 160, "sensitivity": "low"},
+    )
+    assert result["step_id"] == "advanced"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"soiling_pct": 8})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["soiling_pct"] == 8 and result["data"]["kwp"] == 2.4
+    await hass.async_block_till_done()
+    assert entry.runtime_data.solar.settings().soiling_pct == 8

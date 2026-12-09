@@ -17,9 +17,9 @@ from .coordinator import WattWatchCoordinator
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = "/wattwatch_static/wattwatch-card.js"
-CARD_VERSION = "0.6.0"
+CARD_VERSION = "0.7.0"
 PANEL_URL = "/wattwatch_static/wattwatch-panel.js"
-PANEL_VERSION = "0.7.2"
+PANEL_VERSION = "0.8.0"
 PANEL_PATH = "wattwatch"
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]
@@ -91,3 +91,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     from .const import STORAGE_VERSION  # noqa: PLC0415
 
     await Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()
+    await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.weather").async_remove()  # solar monitors

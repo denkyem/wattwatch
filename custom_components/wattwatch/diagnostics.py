@@ -37,8 +37,33 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: WattWat
         if coordinator.temps
         else None
     )
+    solar = None
+    if coordinator.solar is not None:
+        sm = coordinator.solar
+        solar = {
+            "result": sm.result.as_dict() if sm.result else None,
+            "findings": [f.as_dict() for f in sm.findings],
+            "weather_error": sm.weather_error,
+            "loss_kwh_30_days": sm.loss_kwh,
+            "loss_money_30_days": sm.loss_money,
+            "voltage_by_day": {d.isoformat(): round(v, 1) for d, v in sorted(sm.voltage.items())},
+            "days": {
+                d.isoformat(): {
+                    "mode": s.mode,
+                    "actual_kwh": round(s.actual, 2),
+                    "reference_kwh": round(s.reference, 2),
+                    "ratio": None if s.ratio is None else round(s.ratio, 3),
+                    "sun_kwh_m2": round(s.poa_kwh, 2),
+                    "cloud": None if s.cloud is None else round(s.cloud),
+                    "rain_mm": None if s.rain_mm is None else round(s.rain_mm, 1),
+                    "clear": s.clear,
+                }
+                for d, s in sorted(sm.days.items())
+            },
+        }
     return {
         "options": {**entry.data, **entry.options},
+        "solar": solar,
         "status": data.status if data else None,
         "sources": data.sources if data else None,
         "hours_of_data": data.hours_of_data if data else None,

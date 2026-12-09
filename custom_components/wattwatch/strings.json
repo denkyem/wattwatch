@@ -6,7 +6,8 @@
         "description": "What do you want to watch?",
         "menu_options": {
           "energy_home": "Home consumption (from the Energy dashboard)",
-          "entities": "Devices or energy sensors"
+          "entities": "Devices or energy sensors",
+          "solar": "Solar panels"
         }
       },
       "energy_home": {
@@ -77,13 +78,52 @@
           "holiday_keyword": "E.g. Vacation. Upper case and accents do not matter.",
           "sensitivity": "Low gives few, trustworthy alerts."
         }
+      },
+      "solar": {
+        "title": "Solar panels",
+        "description": "Compares what the panels produce with what the sunlight allowed, to tell soiling, faults, new shade and wear apart from the weather. The sunlight on the panels comes from Open-Meteo (free, no account) for the location set in Home Assistant.",
+        "data": {
+          "name": "Name",
+          "production_entity": "Energy produced",
+          "kwp": "Peak power",
+          "tilt": "Tilt",
+          "azimuth": "Orientation (azimuth)",
+          "inverter_kw": "Inverter maximum power (optional)",
+          "voltage_entity": "String voltage (optional)",
+          "panels_in_string": "Panels in the string",
+          "open_meteo": "Use Open-Meteo for the sunlight, temperature and rain",
+          "temperature_entity": "Outdoor air temperature (optional)",
+          "weather_entity": "Weather entity (optional)",
+          "price_entity": "Price of electricity (optional)",
+          "price_fixed": "Fixed price (optional)",
+          "notify_services": "Send notifications to (optional)",
+          "pause_entity": "Pause while this entity is on (optional)",
+          "sensitivity": "Sensitivity"
+        },
+        "data_description": {
+          "production_entity": "Energy sensor of the panels or the inverter (kWh, long-term statistics). Prefer a lifetime counter.",
+          "kwp": "Sum of the panels' rated power, e.g. 6 x 400 W = 2.4 kWp.",
+          "tilt": "0 = flat, 90 = vertical.",
+          "azimuth": "Degrees from north: 90 = east, 180 = south, 270 = west.",
+          "inverter_kw": "Hours when the inverter is at its limit are left out, as they say nothing about the panels.",
+          "voltage_entity": "Voltage of the panel string (DC), if the inverter reports it. One panel or bypass diode less shows as a step down.",
+          "panels_in_string": "With the string voltage: how many panels are in series, to tell how much a step down means.",
+          "open_meteo": "Recommended. Without it, a clear-sky model is used and only the sunniest days count; rain then comes from the weather entity.",
+          "temperature_entity": "Hot panels produce less. Leave empty to use Open-Meteo's temperature. A sensor that gets warmer than the air (sun, a wall) makes hot days look worse than they were.",
+          "weather_entity": "Only without Open-Meteo: its rain forecast tells when rain will clean the panels anyway.",
+          "price_entity": "Any sensor with the price of the moment (e.g. a two-rate or dynamic tariff). Its hourly history values the energy lost to soiling hour by hour.",
+          "price_fixed": "Used when there is no price sensor.",
+          "sensitivity": "Low gives few, trustworthy alerts."
+        }
       }
     },
     "error": {
       "no_source": "Choose at least one consumption to watch.",
       "source_and_exclude": "The same sensor cannot be watched and discounted.",
       "no_name": "Give the monitor a name.",
-      "cycles_need_power": "'Cycles' needs a power sensor."
+      "cycles_need_power": "'Cycles' needs a power sensor.",
+      "no_production": "Choose the sensor with the energy produced.",
+      "no_kwp": "Enter the peak power of the panels."
     },
     "abort": {
       "already_configured": "This consumption is already being watched.",
@@ -140,7 +180,10 @@
           "daily_extra_kwh": "Minimum extra in a day",
           "base_extra_w": "Minimum rise of the base load",
           "stopped_hours": "Hours stopped before the critical alert",
-          "cycle_limit_minutes": "Warn when running longer than"
+          "cycle_limit_minutes": "Warn when running longer than",
+          "soiling_pct": "Recommend cleaning from",
+          "rain_cleans_mm": "Rain that cleans the panels",
+          "drop_pct": "Sudden drop that is reported"
         },
         "data_description": {
           "away_ignore_entities": "E.g. a dishwasher or washing machine set to start later. Their consumption does not count for the 'home empty' alert. Leave heaters and the oven out: leaving them on is what that alert is for.",
@@ -149,7 +192,47 @@
           "daily_extra_kwh": "Extra energy over normal by that time of day.",
           "base_extra_w": "Extra watts at night, for several nights in a row.",
           "stopped_hours": "Consecutive hours without consumption.",
-          "cycle_limit_minutes": "Replaces the limit learned from the cycles."
+          "cycle_limit_minutes": "Replaces the limit learned from the cycles.",
+          "soiling_pct": "Loss to soiling since the last cleaning (default 5%).",
+          "rain_cleans_mm": "A day with at least this much rain counts as a cleaning (default 5 mm).",
+          "drop_pct": "Two sunny days in a row below the weeks before by at least this much (default from the sensitivity: 20/15/10%)."
+        }
+      },
+      "init_solar": {
+        "title": "Solar panels",
+        "description": "Compares what the panels produce with what the sunlight allowed, to tell soiling, faults, new shade and wear apart from the weather. The sunlight on the panels comes from Open-Meteo (free, no account) for the location set in Home Assistant.",
+        "data": {
+          "name": "Name",
+          "production_entity": "Energy produced",
+          "kwp": "Peak power",
+          "tilt": "Tilt",
+          "azimuth": "Orientation (azimuth)",
+          "inverter_kw": "Inverter maximum power (optional)",
+          "voltage_entity": "String voltage (optional)",
+          "panels_in_string": "Panels in the string",
+          "open_meteo": "Use Open-Meteo for the sunlight, temperature and rain",
+          "temperature_entity": "Outdoor air temperature (optional)",
+          "weather_entity": "Weather entity (optional)",
+          "price_entity": "Price of electricity (optional)",
+          "price_fixed": "Fixed price (optional)",
+          "notify_services": "Send notifications to (optional)",
+          "pause_entity": "Pause while this entity is on (optional)",
+          "sensitivity": "Sensitivity"
+        },
+        "data_description": {
+          "production_entity": "Energy sensor of the panels or the inverter (kWh, long-term statistics). Prefer a lifetime counter.",
+          "kwp": "Sum of the panels' rated power, e.g. 6 x 400 W = 2.4 kWp.",
+          "tilt": "0 = flat, 90 = vertical.",
+          "azimuth": "Degrees from north: 90 = east, 180 = south, 270 = west.",
+          "inverter_kw": "Hours when the inverter is at its limit are left out, as they say nothing about the panels.",
+          "voltage_entity": "Voltage of the panel string (DC), if the inverter reports it. One panel or bypass diode less shows as a step down.",
+          "panels_in_string": "With the string voltage: how many panels are in series, to tell how much a step down means.",
+          "open_meteo": "Recommended. Without it, a clear-sky model is used and only the sunniest days count; rain then comes from the weather entity.",
+          "temperature_entity": "Hot panels produce less. Leave empty to use Open-Meteo's temperature. A sensor that gets warmer than the air (sun, a wall) makes hot days look worse than they were.",
+          "weather_entity": "Only without Open-Meteo: its rain forecast tells when rain will clean the panels anyway.",
+          "price_entity": "Any sensor with the price of the moment (e.g. a two-rate or dynamic tariff). Its hourly history values the energy lost to soiling hour by hour.",
+          "price_fixed": "Used when there is no price sensor.",
+          "sensitivity": "Low gives few, trustworthy alerts."
         }
       }
     },
@@ -157,7 +240,9 @@
       "no_source": "Choose at least one consumption to watch.",
       "source_and_exclude": "The same sensor cannot be watched and discounted.",
       "no_name": "Give the monitor a name.",
-      "cycles_need_power": "'Cycles' needs a power sensor."
+      "cycles_need_power": "'Cycles' needs a power sensor.",
+      "no_production": "Choose the sensor with the energy produced.",
+      "no_kwp": "Enter the peak power of the panels."
     }
   },
   "selector": {
@@ -209,6 +294,18 @@
       },
       "drift": {
         "name": "Slow wear"
+      },
+      "solar_expected_today": {
+        "name": "Expected today"
+      },
+      "solar_efficiency": {
+        "name": "Efficiency"
+      },
+      "soiling": {
+        "name": "Soiling"
+      },
+      "degradation": {
+        "name": "Degradation per year"
       }
     },
     "binary_sensor": {
@@ -228,6 +325,9 @@
       },
       "mark_normal": {
         "name": "It's normal (last alert)"
+      },
+      "cleaned": {
+        "name": "I cleaned the panels"
       }
     }
   },
@@ -239,6 +339,10 @@
     "snooze": {
       "name": "Snooze 24h",
       "description": "Silence the monitor's notifications for 24 hours (events keep firing)."
+    },
+    "cleaned": {
+      "name": "I cleaned the panels",
+      "description": "Tell a solar panels monitor that the panels were cleaned today."
     }
   }
 }

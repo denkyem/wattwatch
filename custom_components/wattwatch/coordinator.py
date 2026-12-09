@@ -41,6 +41,7 @@ from .const import (
     CONF_OCCUPANCY,
     CONF_PAUSE_ENTITY,
     CONF_POWER_ENTITY,
+    CONF_PRODUCTION_ENTITY,
     CONF_SENSITIVITY,
     CONF_SOURCE,
     CONF_TEMPERATURE_ENTITY,
@@ -54,6 +55,7 @@ from .const import (
     EVAL_MINUTE,
     EVENT_ANOMALY,
     HISTORY_DAYS,
+    KIND_SOLAR,
     NOTIFY_ACTION_NORMAL,
     NOTIFY_ACTION_SNOOZE,
     SNOOZE_HOURS,
@@ -108,6 +110,8 @@ from .drift import (
     night_power,
 )
 from .messages import format_message, format_title
+from .solar import SOLAR_DETECTORS
+from .solar_monitor import SolarMonitor
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -284,12 +288,19 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self.drift: DriftResult | None = None  # slow wear (appliances with a thermostat)
         self._cycles: list = []  # last cycles found (cycles monitors), for the slow-wear indicator
         self._drift_finding: Finding | None = None
+        self.solar: SolarMonitor | None = None
+        if {**entry.data, **entry.options}.get(CONF_KIND) == KIND_SOLAR:
+            self.solar = SolarMonitor(self)
 
     # ------------------------------------------------------------- config
 
     @property
     def options(self) -> dict[str, Any]:
         return {**self.entry.data, **self.entry.options}
+
+    @property
+    def is_solar(self) -> bool:
+        return self.solar is not None
 
     @property
     def monitor_name(self) -> str:
@@ -367,6 +378,8 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             if self._live_findings and self._live_findings[0].key == key:
                 minutes = max(minutes, float(self._live_findings[0].value))
             fb["cycle_accept_minutes"] = max(float(fb.get("cycle_accept_minutes") or 0), minutes)
+        elif detector in SOLAR_DETECTORS and self.solar is not None:
+            self.solar.accept(key, last if last.get("key") == key else None)
         elif detector == DETECTOR_DRIFT:
             state = self._state.setdefault("drift", {})
             if self.drift and self.drift.current is not None:
@@ -385,6 +398,14 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         self._live_findings = [f for f in self._live_findings if f.key != key]
         await self.async_refresh()
         return True
+
+    async def async_cleaned(self) -> None:
+        """Solar panels: they were cleaned today (the soiling starts again from zero)."""
+        if self.solar is None:
+            return
+        await self.solar.async_cleaned()
+        await self._store.async_save(self._state)
+        await self.async_refresh()
 
     def _not_acknowledged(self, findings: list[Finding]) -> list[Finding]:
         ack = set(self._state.get("acknowledged", []))
@@ -902,6 +923,8 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             cutoff = (now.date() - timedelta(days=HISTORY_DAYS + 40)).isoformat()
             self._state["paused_days"] = [d for d in self._state["paused_days"] if d >= cutoff]
 
+        if self.solar is not None:
+            return await self._async_update_solar(now, paused)
         sources = await self.async_sources()
         if not sources:
             return WattWatchData(status=STATUS_NO_DATA, analysis=None, sources=sources)
@@ -947,6 +970,39 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             snoozed_until=self._snoozed_until(),
             active=active,
             last_alert=last_alert,
+        )
+
+    async def _async_update_solar(self, now: datetime, paused: bool) -> WattWatchData:
+        assert self.solar is not None
+        production = self.options.get(CONF_PRODUCTION_ENTITY)
+        sources = {production: +1} if production else {}
+        if not production:
+            return WattWatchData(status=STATUS_NO_DATA, analysis=None, sources=sources)
+        findings = await self.solar.async_update(now, paused)
+        if not paused:
+            await self._handle_findings(findings)
+        await self._store.async_save(self._state)
+        active = self._not_acknowledged(findings)
+        result = self.solar.result
+        hours = sum(1 for slots in self.solar.hours.values() for o in slots if o is not None and o.actual is not None)
+        if paused:
+            status = STATUS_PAUSED
+        elif active:
+            status = STATUS_ANOMALY
+        elif hours == 0:
+            status = STATUS_NO_DATA
+        elif result is None or result.status == "learning":
+            status = STATUS_LEARNING
+        else:
+            status = STATUS_MONITORING
+        return WattWatchData(
+            status=status,
+            analysis=None,
+            sources=sources,
+            hours_of_data=hours,
+            snoozed_until=self._snoozed_until(),
+            active=active,
+            last_alert=self._state.get("last_alert"),
         )
 
     async def _handle_findings(self, findings: list[Finding]) -> None:
@@ -1066,12 +1122,17 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
         data = self.data
         a = data.analysis if data else None
         language = self.hass.config.language or "en"
+        solar = self.solar.summary(dt_util.now()) if self.solar else {}
+        confidence = round(a.confidence * 100) if a else None
+        if self.solar and self.solar.result:
+            confidence = round(self.solar.result.confidence * 100)
         return {
             "entry_id": self.entry.entry_id,
             "name": self.monitor_name,
             "kind": self.options.get(CONF_KIND, DEFAULT_KIND),
             "status": data.status if data else STATUS_NO_DATA,
-            "confidence": round(a.confidence * 100) if a else None,
+            "confidence": confidence,
+            **solar,
             "actual_so_far": a.actual_so_far if a else None,
             "expected_so_far": a.expected_so_far if a else None,
             "expected_today": a.expected_today if a else None,
@@ -1094,6 +1155,14 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
     async def async_detail(self) -> dict[str, Any]:
         """Everything the panel shows for one monitor."""
         now = dt_util.now()
+        if self.solar is not None:
+            return {
+                **self.summary(),
+                **await self.solar.async_detail(now),
+                "sensitivity": self.options.get(CONF_SENSITIVITY, DEFAULT_SENSITIVITY),
+                "source_mode": self.options.get(CONF_SOURCE),
+                "history": self.history[-30:],
+            }
         charts = await self.hass.async_add_executor_job(
             self.engine().chart_data, self.days, now, self._excluded_days(), self.temps, self.occupancy, 14, self.holidays
         )
@@ -1159,6 +1228,8 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
 
     async def async_backtest(self, days_back: int = 30) -> list[dict[str, Any]]:
         """Which alerts the current settings would have given in the last days."""
+        if self.solar is not None:
+            return []
         sources = await self.async_sources()
         days, _ = await self.async_fetch_days(sources, days_back + HISTORY_DAYS)
         temps = await self.async_fetch_temps(days_back + HISTORY_DAYS)

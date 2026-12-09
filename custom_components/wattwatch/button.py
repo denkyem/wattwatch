@@ -21,6 +21,7 @@ async def async_setup_entry(
             SnoozeButton(coordinator, "snooze"),
             RefreshButton(coordinator, "refresh"),
             TestNotificationButton(coordinator, "test_notification"),
+            *([CleanedButton(coordinator, "cleaned")] if coordinator.is_solar else []),
         ]
     )
 
@@ -53,3 +54,10 @@ class TestNotificationButton(WattWatchEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_test_notification()
+
+
+class CleanedButton(WattWatchEntity, ButtonEntity):
+    """Solar panels: they were cleaned today."""
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_cleaned()

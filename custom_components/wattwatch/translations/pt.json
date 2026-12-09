@@ -6,7 +6,8 @@
         "description": "O que queres vigiar?",
         "menu_options": {
           "energy_home": "Consumo da casa (do painel de Energia)",
-          "entities": "Aparelhos ou sensores de energia"
+          "entities": "Aparelhos ou sensores de energia",
+          "solar": "Painéis solares"
         }
       },
       "energy_home": {
@@ -77,13 +78,52 @@
           "holiday_keyword": "Ex.: Férias. Maiúsculas e acentos não contam.",
           "sensitivity": "Baixa dá poucos alertas, mas certeiros."
         }
+      },
+      "solar": {
+        "title": "Painéis solares",
+        "description": "Compara o que os painéis produzem com o que a luz do sol permitia, para separar sujidade, avarias, sombras novas e desgaste do tempo que fez. A luz sobre os painéis vem do Open-Meteo (gratuito, sem conta) para a localização definida no Home Assistant.",
+        "data": {
+          "name": "Nome",
+          "production_entity": "Energia produzida",
+          "kwp": "Potência de pico",
+          "tilt": "Inclinação",
+          "azimuth": "Orientação (azimute)",
+          "inverter_kw": "Potência máxima do inversor (opcional)",
+          "voltage_entity": "Tensão da string (opcional)",
+          "panels_in_string": "Painéis na string",
+          "open_meteo": "Usar o Open-Meteo para a luz do sol, temperatura e chuva",
+          "temperature_entity": "Temperatura do ar exterior (opcional)",
+          "weather_entity": "Entidade de meteorologia (opcional)",
+          "price_entity": "Preço da eletricidade (opcional)",
+          "price_fixed": "Preço fixo (opcional)",
+          "notify_services": "Enviar notificações para (opcional)",
+          "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
+          "sensitivity": "Sensibilidade"
+        },
+        "data_description": {
+          "production_entity": "Sensor de energia dos painéis ou do inversor (kWh, com estatísticas de longo prazo). De preferência um contador total.",
+          "kwp": "Soma da potência nominal dos painéis, p. ex. 6 x 400 W = 2,4 kWp.",
+          "tilt": "0 = horizontal, 90 = vertical.",
+          "azimuth": "Graus a partir do norte: 90 = este, 180 = sul, 270 = oeste.",
+          "inverter_kw": "As horas em que o inversor está no limite ficam de fora, porque não dizem nada sobre os painéis.",
+          "voltage_entity": "Tensão da string de painéis (DC), se o inversor a der. Um painel ou um díodo de bypass a menos vê-se como um degrau para baixo.",
+          "panels_in_string": "Com a tensão da string: quantos painéis estão em série, para saber o que significa um degrau.",
+          "open_meteo": "Recomendado. Sem ele, usa-se um modelo de céu limpo e só contam os dias mais soalheiros; a chuva vem então da entidade de meteorologia.",
+          "temperature_entity": "Painéis quentes produzem menos. Deixa vazio para usar a temperatura do Open-Meteo. Um sensor que aquece acima do ar (sol, parede) faz os dias quentes parecerem piores do que foram.",
+          "weather_entity": "Só sem o Open-Meteo: a previsão de chuva diz quando a chuva vai limpar os painéis de qualquer forma.",
+          "price_entity": "Qualquer sensor com o preço do momento (p. ex. bi-horário ou tarifa dinâmica). O histórico por hora valoriza a energia perdida com a sujidade hora a hora.",
+          "price_fixed": "Usado quando não há sensor de preço.",
+          "sensitivity": "Baixa dá poucos alertas, certeiros."
+        }
       }
     },
     "error": {
       "no_source": "Escolhe pelo menos um consumo para vigiar.",
       "source_and_exclude": "O mesmo sensor não pode ser vigiado e descontado.",
       "no_name": "Dá um nome ao monitor.",
-      "cycles_need_power": "O tipo 'Por ciclos' precisa de um sensor de potência."
+      "cycles_need_power": "O tipo 'Por ciclos' precisa de um sensor de potência.",
+      "no_production": "Escolhe o sensor com a energia produzida.",
+      "no_kwp": "Indica a potência de pico dos painéis."
     },
     "abort": {
       "already_configured": "Este consumo já está a ser vigiado.",
@@ -140,7 +180,10 @@
           "daily_extra_kwh": "Extra mínimo num dia",
           "base_extra_w": "Subida mínima do consumo de base",
           "stopped_hours": "Horas parado antes do alerta crítico",
-          "cycle_limit_minutes": "Avisar se ficar ligado mais de"
+          "cycle_limit_minutes": "Avisar se ficar ligado mais de",
+          "soiling_pct": "Recomendar limpeza a partir de",
+          "rain_cleans_mm": "Chuva que limpa os painéis",
+          "drop_pct": "Queda súbita que é reportada"
         },
         "data_description": {
           "away_ignore_entities": "Ex.: máquina da loiça ou da roupa programada para mais tarde. O consumo deles não conta para o alerta de 'casa vazia'. Deixa de fora aquecedores e forno: deixá-los ligados é precisamente o que esse alerta deve apanhar.",
@@ -149,7 +192,47 @@
           "daily_extra_kwh": "Energia a mais do que o normal até àquela hora do dia.",
           "base_extra_w": "Watts a mais de madrugada, durante várias noites seguidas.",
           "stopped_hours": "Horas seguidas sem consumo.",
-          "cycle_limit_minutes": "Substitui o limite aprendido a partir dos ciclos."
+          "cycle_limit_minutes": "Substitui o limite aprendido a partir dos ciclos.",
+          "soiling_pct": "Perda por sujidade desde a última limpeza (por defeito 5%).",
+          "rain_cleans_mm": "Um dia com pelo menos esta chuva conta como limpeza (por defeito 5 mm).",
+          "drop_pct": "Dois dias de sol seguidos abaixo das semanas anteriores pelo menos isto (por defeito da sensibilidade: 20/15/10%)."
+        }
+      },
+      "init_solar": {
+        "title": "Painéis solares",
+        "description": "Compara o que os painéis produzem com o que a luz do sol permitia, para separar sujidade, avarias, sombras novas e desgaste do tempo que fez. A luz sobre os painéis vem do Open-Meteo (gratuito, sem conta) para a localização definida no Home Assistant.",
+        "data": {
+          "name": "Nome",
+          "production_entity": "Energia produzida",
+          "kwp": "Potência de pico",
+          "tilt": "Inclinação",
+          "azimuth": "Orientação (azimute)",
+          "inverter_kw": "Potência máxima do inversor (opcional)",
+          "voltage_entity": "Tensão da string (opcional)",
+          "panels_in_string": "Painéis na string",
+          "open_meteo": "Usar o Open-Meteo para a luz do sol, temperatura e chuva",
+          "temperature_entity": "Temperatura do ar exterior (opcional)",
+          "weather_entity": "Entidade de meteorologia (opcional)",
+          "price_entity": "Preço da eletricidade (opcional)",
+          "price_fixed": "Preço fixo (opcional)",
+          "notify_services": "Enviar notificações para (opcional)",
+          "pause_entity": "Pausar enquanto esta entidade estiver ligada (opcional)",
+          "sensitivity": "Sensibilidade"
+        },
+        "data_description": {
+          "production_entity": "Sensor de energia dos painéis ou do inversor (kWh, com estatísticas de longo prazo). De preferência um contador total.",
+          "kwp": "Soma da potência nominal dos painéis, p. ex. 6 x 400 W = 2,4 kWp.",
+          "tilt": "0 = horizontal, 90 = vertical.",
+          "azimuth": "Graus a partir do norte: 90 = este, 180 = sul, 270 = oeste.",
+          "inverter_kw": "As horas em que o inversor está no limite ficam de fora, porque não dizem nada sobre os painéis.",
+          "voltage_entity": "Tensão da string de painéis (DC), se o inversor a der. Um painel ou um díodo de bypass a menos vê-se como um degrau para baixo.",
+          "panels_in_string": "Com a tensão da string: quantos painéis estão em série, para saber o que significa um degrau.",
+          "open_meteo": "Recomendado. Sem ele, usa-se um modelo de céu limpo e só contam os dias mais soalheiros; a chuva vem então da entidade de meteorologia.",
+          "temperature_entity": "Painéis quentes produzem menos. Deixa vazio para usar a temperatura do Open-Meteo. Um sensor que aquece acima do ar (sol, parede) faz os dias quentes parecerem piores do que foram.",
+          "weather_entity": "Só sem o Open-Meteo: a previsão de chuva diz quando a chuva vai limpar os painéis de qualquer forma.",
+          "price_entity": "Qualquer sensor com o preço do momento (p. ex. bi-horário ou tarifa dinâmica). O histórico por hora valoriza a energia perdida com a sujidade hora a hora.",
+          "price_fixed": "Usado quando não há sensor de preço.",
+          "sensitivity": "Baixa dá poucos alertas, certeiros."
         }
       }
     },
@@ -157,7 +240,9 @@
       "no_source": "Escolhe pelo menos um consumo para vigiar.",
       "source_and_exclude": "O mesmo sensor não pode ser vigiado e descontado.",
       "no_name": "Dá um nome ao monitor.",
-      "cycles_need_power": "O tipo 'Por ciclos' precisa de um sensor de potência."
+      "cycles_need_power": "O tipo 'Por ciclos' precisa de um sensor de potência.",
+      "no_production": "Escolhe o sensor com a energia produzida.",
+      "no_kwp": "Indica a potência de pico dos painéis."
     }
   },
   "selector": {
@@ -209,6 +294,18 @@
       },
       "drift": {
         "name": "Degradação lenta"
+      },
+      "solar_expected_today": {
+        "name": "Esperado hoje"
+      },
+      "solar_efficiency": {
+        "name": "Eficiência"
+      },
+      "soiling": {
+        "name": "Sujidade"
+      },
+      "degradation": {
+        "name": "Degradação por ano"
       }
     },
     "binary_sensor": {
@@ -228,6 +325,9 @@
       },
       "mark_normal": {
         "name": "É normal (último alerta)"
+      },
+      "cleaned": {
+        "name": "Limpei os painéis"
       }
     }
   },
@@ -239,6 +339,10 @@
     "snooze": {
       "name": "Silenciar 24h",
       "description": "Silencia as notificações do monitor durante 24 horas (os eventos continuam)."
+    },
+    "cleaned": {
+      "name": "Limpei os painéis",
+      "description": "Indica a um monitor de painéis solares que os painéis foram limpos hoje."
     }
   }
 }

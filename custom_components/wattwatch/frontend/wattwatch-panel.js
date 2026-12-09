@@ -1,5 +1,5 @@
 /* WattWatch sidebar page: every monitor, what it learned, and the alerts it sent. */
-const WWP_VERSION = "0.7.2";
+const WWP_VERSION = "0.8.0";
 
 const TXT = {
   en: {
@@ -108,6 +108,74 @@ const TXT = {
     legend_this_year: "This year",
     legend_last_year: "Last year",
     month_tip: "{m}: {a} (last year {p})",
+    kind_solar: "Solar panels",
+    row_solar: "{a} kWh today, efficiency {r}%",
+    row_solar_today: "{a} kWh today",
+    cleaned_btn: "I cleaned the panels",
+    det_soiling: "Soiling", det_solar_drop: "Sudden drop", det_string_voltage: "String voltage", det_solar_stopped: "Stopped", det_shade: "New shade",
+    sol_eff: "Efficiency",
+    sol_eff_read: "On the last sunny days the panels gave {r}% of what the sunlight allowed. Right after the last cleaning: {c}%.",
+    sol_eff_read_noclean: "On the last sunny days the panels gave {r}% of what the sunlight allowed.",
+    sol_eff_explain: "Efficiency is the production divided by what the peak power would give with the sunlight that fell on the panels, corrected for heat. It hides the weather; only sunny days are used to judge the panels.",
+    sol_learning: "Learning: {n} of {m} sunny days.",
+    sol_today: "Today",
+    sol_today_read: "{a} kWh so far. With the forecast sunlight, clean panels would make {e} kWh today.",
+    sol_today_read_noexp: "{a} kWh so far.",
+    sol_forecast_energy: "Forecast in the Energy dashboard: {f} kWh.",
+    legend_clean: "Clean panels",
+    legend_cloudy: "Cloudy day",
+    sol_soiling: "Soiling",
+    sol_soiling_read: "{s}% less than right after {how} ({d}).",
+    sol_soiling_rain: "the last heavy rain",
+    sol_soiling_hand: "the last cleaning",
+    sol_soiling_wait: "Measuring since {how} ({d}): it needs a few sunny days after it.",
+    sol_lost: "Lost in the last 30 days: about {k} kWh{m}.",
+    sol_rain_next: "Rain forecast for the next 7 days: {r} mm.",
+    sol_clean_now: "Cleaning is worth it: no heavy rain is coming.",
+    sol_clean_rain: "Heavy rain is coming: it should clean them for free.",
+    sol_clean_ok: "No cleaning needed (recommended from {t}%).",
+    sol_days: "Last 30 days",
+    sol_days_read: "Bars: production. Line: what clean panels would have made with each day's sunlight. Faded bars are cloudy days, not used to judge the panels.",
+    sol_day_tip: "{d}: {a} kWh, clean panels {e} kWh{x}",
+    sol_day_ratio: ", efficiency {r}%",
+    sol_day_cloudy: " (cloudy)",
+    sol_day_rain: ", rain {r} mm",
+    sol_months: "Months",
+    sol_months_read: "Production per month; the line is the same month last year. The tip shows the sunlight of each, which explains most of the difference.",
+    sol_month_tip: "{m}: {a} kWh (last year {p}); sunlight {s} kWh/m² (last year {sp}); efficiency {r}%",
+    sol_years: "Years",
+    sol_year_v: "{a} kWh with {s} kWh/m² of sunlight ({n} days)",
+    sol_health: "Panels and string",
+    sol_drop_none: "No sudden drop: the last sunny days are in line with the weeks before.",
+    sol_drop: "The last sunny days are {p}% below the weeks before.",
+    sol_voltage: "String voltage at 25 °C: {v} V, normal {r} V.",
+    sol_voltage_now: "String voltage at 25 °C: {v} V.",
+    sol_shade_none: "No new shade compared with the same time last year.",
+    sol_shade: "More loss than last year between {h}.",
+    sol_degradation: "Degradation: {p}% per year (last 12 months against the 12 before).",
+    sol_degradation_wait: "Degradation: needs two years of history ({n} days so far).",
+    sol_setup: "How it is set up",
+    sol_l_panels: "Panels",
+    sol_l_panels_v: "{k} kWp, tilt {t}°, azimuth {a}°",
+    sol_l_string: "{n} panels in the string",
+    sol_l_source: "Sunlight",
+    sol_l_source_om: "Open-Meteo: irradiance on the panel plane, temperature, cloud and rain",
+    sol_l_source_cs: "Clear-sky model: only the sunniest days count",
+    sol_l_weather_error: "Open-Meteo unavailable: {e}",
+    sol_l_price: "Price",
+    sol_l_price_fixed: "{v} per kWh",
+    sol_l_thresholds: "Warns when",
+    sol_th_soiling: "soiling passes {v}% with no heavy rain coming",
+    sol_th_rain: "a day with {v} mm of rain counts as a cleaning",
+    sol_th_drop: "two sunny days in a row fall {v}% below the weeks before",
+    sol_th_voltage: "the string voltage drops {v}%",
+    sol_th_stopped: "nothing is produced for 2 hours with the sun up",
+    sol_th_shade: "some hours lose {v}% more than last year",
+    sol_l_cleanings: "Cleaned by hand",
+    sol_acc_soiling: "soiling accepted since {d}",
+    sol_acc_drop: "new level accepted from {d}",
+    sol_acc_voltage: "string voltage relearned from {d}",
+    sol_acc_shade: "shade accepted at {h}",
   },
   pt: {
     title: "WattWatch",
@@ -215,13 +283,82 @@ const TXT = {
     legend_this_year: "Este ano",
     legend_last_year: "Ano anterior",
     month_tip: "{m}: {a} (ano anterior {p})",
+    kind_solar: "Painéis solares",
+    row_solar: "{a} kWh hoje, eficiência {r}%",
+    row_solar_today: "{a} kWh hoje",
+    cleaned_btn: "Limpei os painéis",
+    det_soiling: "Sujidade", det_solar_drop: "Queda súbita", det_string_voltage: "Tensão da string", det_solar_stopped: "Parado", det_shade: "Sombra nova",
+    sol_eff: "Eficiência",
+    sol_eff_read: "Nos últimos dias de sol os painéis renderam {r}% do que a luz permitia. Logo depois da última limpeza: {c}%.",
+    sol_eff_read_noclean: "Nos últimos dias de sol os painéis renderam {r}% do que a luz permitia.",
+    sol_eff_explain: "A eficiência é a produção a dividir pelo que a potência de pico daria com a luz que caiu nos painéis, corrigida pelo calor. Esconde o tempo que fez; só os dias de sol servem para avaliar os painéis.",
+    sol_learning: "A aprender: {n} de {m} dias de sol.",
+    sol_today: "Hoje",
+    sol_today_read: "{a} kWh até agora. Com o sol previsto, painéis limpos dariam {e} kWh hoje.",
+    sol_today_read_noexp: "{a} kWh até agora.",
+    sol_forecast_energy: "Previsão no painel de Energia: {f} kWh.",
+    legend_clean: "Painéis limpos",
+    legend_cloudy: "Dia nublado",
+    sol_soiling: "Sujidade",
+    sol_soiling_read: "{s}% menos do que logo depois {how} ({d}).",
+    sol_soiling_rain: "da última chuva forte",
+    sol_soiling_hand: "da última limpeza",
+    sol_soiling_wait: "A medir desde {how} ({d}): precisa de alguns dias de sol depois disso.",
+    sol_lost: "Perdido nos últimos 30 dias: cerca de {k} kWh{m}.",
+    sol_rain_next: "Chuva prevista para os próximos 7 dias: {r} mm.",
+    sol_clean_now: "Vale a pena limpar: não vem aí chuva forte.",
+    sol_clean_rain: "Vem aí chuva forte: deve limpá-los de graça.",
+    sol_clean_ok: "Não é preciso limpar (recomenda a partir de {t}%).",
+    sol_days: "Últimos 30 dias",
+    sol_days_read: "Barras: produção. Linha: o que painéis limpos teriam dado com o sol de cada dia. As barras esbatidas são dias nublados, que não servem para avaliar os painéis.",
+    sol_day_tip: "{d}: {a} kWh, painéis limpos {e} kWh{x}",
+    sol_day_ratio: ", eficiência {r}%",
+    sol_day_cloudy: " (nublado)",
+    sol_day_rain: ", chuva {r} mm",
+    sol_months: "Meses",
+    sol_months_read: "Produção por mês; a linha é o mesmo mês do ano anterior. A dica mostra o sol de cada um, que explica a maior parte da diferença.",
+    sol_month_tip: "{m}: {a} kWh (ano anterior {p}); sol {s} kWh/m² (ano anterior {sp}); eficiência {r}%",
+    sol_years: "Anos",
+    sol_year_v: "{a} kWh com {s} kWh/m² de sol ({n} dias)",
+    sol_health: "Painéis e string",
+    sol_drop_none: "Sem quedas súbitas: os últimos dias de sol estão em linha com as semanas anteriores.",
+    sol_drop: "Os últimos dias de sol estão {p}% abaixo das semanas anteriores.",
+    sol_voltage: "Tensão da string a 25 °C: {v} V, normal {r} V.",
+    sol_voltage_now: "Tensão da string a 25 °C: {v} V.",
+    sol_shade_none: "Sem sombras novas em relação à mesma altura do ano passado.",
+    sol_shade: "Mais perdas do que no ano passado entre as {h}.",
+    sol_degradation: "Degradação: {p}% por ano (últimos 12 meses contra os 12 anteriores).",
+    sol_degradation_wait: "Degradação: precisa de dois anos de histórico ({n} dias até agora).",
+    sol_setup: "Como está configurado",
+    sol_l_panels: "Painéis",
+    sol_l_panels_v: "{k} kWp, inclinação {t}°, azimute {a}°",
+    sol_l_string: "{n} painéis na string",
+    sol_l_source: "Luz do sol",
+    sol_l_source_om: "Open-Meteo: irradiância no plano dos painéis, temperatura, nuvens e chuva",
+    sol_l_source_cs: "Modelo de céu limpo: só contam os dias mais soalheiros",
+    sol_l_weather_error: "Open-Meteo indisponível: {e}",
+    sol_l_price: "Preço",
+    sol_l_price_fixed: "{v} por kWh",
+    sol_l_thresholds: "Avisa quando",
+    sol_th_soiling: "a sujidade passa dos {v}% sem chuva forte à vista",
+    sol_th_rain: "um dia com {v} mm de chuva conta como limpeza",
+    sol_th_drop: "dois dias de sol seguidos ficam {v}% abaixo das semanas anteriores",
+    sol_th_voltage: "a tensão da string desce {v}%",
+    sol_th_stopped: "não produz nada durante 2 horas com o sol alto",
+    sol_th_shade: "algumas horas perdem mais {v}% do que no ano passado",
+    sol_l_cleanings: "Limpos à mão",
+    sol_acc_soiling: "sujidade aceite desde {d}",
+    sol_acc_drop: "novo nível aceite a partir de {d}",
+    sol_acc_voltage: "tensão da string reaprendida a partir de {d}",
+    sol_acc_shade: "sombra aceite às {h}",
   },
 };
 
-const KIND_ORDER = ["total", "always_on", "cycles"];
+const KIND_ORDER = ["total", "solar", "always_on", "cycles"];
 
 function iconFor(m) {
   const n = String(m.name || "").toLowerCase();
+  if (m.kind === "solar") return "mdi:solar-panel";
   if (m.kind === "total") return /duplex|apart|flat|sót|sot/.test(n) ? "mdi:home-city-outline" : "mdi:home-lightning-bolt-outline";
   if (/arca|freez|congel/.test(n)) return "mdi:fridge-industrial-outline";
   if (/frig|fridge/.test(n)) return "mdi:fridge-outline";
@@ -357,6 +494,7 @@ dl { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 10px 2
 dt { color: var(--ww-muted); }
 dd { margin: 0; line-height: 1.45; font-variant-numeric: tabular-nums; }
 dd ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+dl.years { grid-template-columns: 56px 1fr; gap: 4px 16px; font-size: 13.5px; }
 .sign { display: inline-block; width: 1.2em; color: var(--ww-muted); }
 .who-home { color: var(--ww-ok); }
 
@@ -556,6 +694,10 @@ class WattWatchPanel extends HTMLElement {
   }
 
   _rowText(m) {
+    if (m.kind === "solar") {
+      if (m.solar_ratio !== null && m.solar_ratio !== undefined) return this._t("row_solar", { a: this._num(m.produced_today), r: this._num(m.solar_ratio, 0) });
+      return this._t("row_solar_today", { a: this._num(m.produced_today) });
+    }
     if (m.status === "learning" && !m.expected_today && m.kind !== "cycles") return this._t("row_learning");
     if (m.kind === "cycles") {
       if (m.current_cycle_minutes) return this._t("row_on", { m: this._num(m.current_cycle_minutes, 0), t: this._num(m.cycle_typical_minutes, 0) });
@@ -683,6 +825,7 @@ class WattWatchPanel extends HTMLElement {
       </div>
       <div class="actions">
         <button class="btn" data-act="refresh" ${busyRefresh ? "disabled" : ""}><ha-icon icon="mdi:refresh"></ha-icon>${esc(this._t("evaluate"))}</button>
+        ${m.kind === "solar" ? `<button class="btn" data-act="cleaned" ${this._busy[`${m.entry_id}:cleaned:`] ? "disabled" : ""}><ha-icon icon="mdi:spray-bottle"></ha-icon>${esc(this._t("cleaned_btn"))}</button>` : ""}
         <a class="btn" href="/config/integrations/integration/wattwatch#config_entry=${m.entry_id}"><ha-icon icon="mdi:cog-outline"></ha-icon>${esc(this._t("configure"))}</a>
       </div></div>`;
     if ((m.alerts || []).length) {
@@ -703,6 +846,7 @@ class WattWatchPanel extends HTMLElement {
       return html + `<p class="read" style="margin-top:24px">${esc(this._t("error", { e: this._detailErr[m.entry_id] }))}</p>`;
     }
     if (!d) return html + `<div class="skeleton"></div>`;
+    if (m.kind === "solar") return html + this._solarView(d);
     if (m.kind === "cycles") {
       html += this._cyclesChart(d);
     } else {
@@ -734,7 +878,7 @@ class WattWatchPanel extends HTMLElement {
   }
 
   /* Bars (measured) against a stepped "normal" line. items: {actual, expected, alert, tip, muted}. */
-  _bars(items, { unit, digits = 1, height = 150, labels, labelEvery = 1, refLines = [] }) {
+  _bars(items, { unit, digits = 1, height = 150, labels, labelEvery = 1, refLines = [], excess = true }) {
     const n = items.length;
     const W = n * 10;
     const H = height;
@@ -760,7 +904,7 @@ class WattWatchPanel extends HTMLElement {
           svg += this._bar(x, top, w, H - top, r, "var(--ww-alert)");
         } else if (it.running) {
           svg += this._bar(x, top, w, H - top, r, "var(--ww-accent)", 0.45);
-        } else if (e !== null && e !== undefined && a > e * 1.1 && !it.muted) {
+        } else if (excess && e !== null && e !== undefined && a > e * 1.1 && !it.muted) {
           svg += this._bar(x, y(e), w, H - y(e), 0, "var(--ww-bar)");
           svg += this._bar(x, top, w, y(e) - top, r, "var(--ww-excess)");
         } else {
@@ -994,6 +1138,229 @@ class WattWatchPanel extends HTMLElement {
       ])}</section>`;
   }
 
+  // ------------------------------------------------------------ solar panels
+
+  _solarView(d) {
+    const s = d.solar;
+    if (!s) return `<section class="chart"><p class="read">${esc(this._t("sol_learning", { n: 0, m: 10 }))}</p></section>`;
+    return (
+      this._solarEff(d) +
+      this._solarToday(d) +
+      this._solarSoiling(d) +
+      this._solarDays(d) +
+      this._solarMonths(d) +
+      this._solarHealth(d) +
+      this._solarSetup(d)
+    );
+  }
+
+  _solarEff(d) {
+    const s = d.solar;
+    let read;
+    if (s.status === "learning" || s.ratio_now === null) {
+      read = esc(this._t("sol_learning", { n: s.clear_days, m: 10 }));
+    } else {
+      read = this._t(s.ratio_clean ? "sol_eff_read" : "sol_eff_read_noclean", {
+        r: `<b>${this._num(s.ratio_now, 0)}</b>`,
+        c: `<b>${this._num(s.ratio_clean, 0)}</b>`,
+      });
+    }
+    return `<section class="chart"><h3>${esc(this._t("sol_eff"))}</h3><p class="read">${read}</p>
+      <p class="read">${esc(this._t("sol_eff_explain"))}</p></section>`;
+  }
+
+  _solarToday(d) {
+    const rows = (d.solar_today || []).filter((r) => r.expected !== null || r.actual !== null);
+    if (!rows.length) return "";
+    const items = rows.map((r) => ({
+      actual: r.actual,
+      expected: r.expected,
+      tip: this._t("hour_tip", {
+        h: r.hour,
+        h2: r.hour + 1,
+        a: r.actual === null ? "–" : this._num(r.actual, 2),
+        e: r.expected === null ? "–" : this._num(r.expected, 2),
+      }),
+    }));
+    const a = rows.reduce((t, r) => t + (r.actual || 0), 0);
+    const hasExp = rows.some((r) => r.expected !== null);
+    const e = rows.reduce((t, r) => t + (r.expected || 0), 0);
+    let read = this._t(hasExp ? "sol_today_read" : "sol_today_read_noexp", { a: `<b>${this._num(a)}</b>`, e: `<b>${this._num(e)}</b>` });
+    if (d.energy_forecast_today !== null && d.energy_forecast_today !== undefined) {
+      read += ` ${esc(this._t("sol_forecast_energy", { f: this._num(d.energy_forecast_today) }))}`;
+    }
+    return `<section class="chart"><h3>${esc(this._t("sol_today"))}</h3><p class="read">${read}</p>
+      ${this._bars(items, { unit: "kWh", digits: 1, labels: rows.map((r) => `${r.hour}h`), labelEvery: 2, excess: false })}
+      ${this._legend([
+        ["", "var(--ww-bar)", this._t("legend_actual")],
+        ...(hasExp ? [["line", "", this._t("legend_clean")]] : []),
+      ])}</section>`;
+  }
+
+  _money(v) {
+    if (v === null || v === undefined) return "";
+    try {
+      const lang = this._hass.language === "pt" ? "pt-PT" : this._hass.language || "en";
+      return new Intl.NumberFormat(lang, { style: "currency", currency: this._details[this._selected]?.currency || "EUR" }).format(v);
+    } catch (e) {
+      return this._num(v, 2);
+    }
+  }
+
+  _solarSoiling(d) {
+    const s = d.solar;
+    if (s.status === "learning") return "";
+    const day = s.soiling_since ? this._day(s.soiling_since, { day: "numeric", month: "short" }) : "–";
+    const how = this._t(s.soiling_since_rain ? "sol_soiling_rain" : "sol_soiling_hand");
+    const lines = [];
+    if (s.soiling_pct === null || s.soiling_pct === undefined) {
+      lines.push(esc(this._t("sol_soiling_wait", { how, d: day })));
+    } else {
+      lines.push(this._t("sol_soiling_read", { s: `<b>${this._num(s.soiling_pct, 1)}</b>`, how: esc(how), d: esc(day) }));
+      if (d.solar_loss_kwh) {
+        const money = d.solar_loss_money !== null && d.solar_loss_money !== undefined ? ` (${this._money(d.solar_loss_money)})` : "";
+        lines.push(esc(this._t("sol_lost", { k: this._num(d.solar_loss_kwh, 0), m: money })));
+      }
+      const t = (d.solar_config || {}).soiling_pct;
+      if (s.recommend_cleaning) lines.push(`<b>${esc(this._t("sol_clean_now"))}</b>`);
+      else if (s.soiling_pct >= t) lines.push(esc(this._t("sol_clean_rain")));
+      else lines.push(esc(this._t("sol_clean_ok", { t: this._num(t, 1) })));
+    }
+    if (s.rain_next_mm !== null && s.rain_next_mm !== undefined) lines.push(esc(this._t("sol_rain_next", { r: this._num(s.rain_next_mm, 0) })));
+    return `<section class="chart"><h3>${esc(this._t("sol_soiling"))}</h3>${lines.map((l) => `<p class="read">${l}</p>`).join("")}</section>`;
+  }
+
+  _solarDays(d) {
+    const rows = d.solar_days || [];
+    if (!rows.some((r) => r.actual !== null)) return "";
+    const items = rows.map((r) => {
+      let x = r.ratio !== null && r.ratio !== undefined && r.clear ? this._t("sol_day_ratio", { r: this._num(r.ratio, 0) }) : "";
+      if (!r.clear && r.actual !== null) x += this._t("sol_day_cloudy");
+      if (r.rain) x += this._t("sol_day_rain", { r: this._num(r.rain, 0) });
+      return {
+        actual: r.actual,
+        expected: r.expected,
+        muted: !r.clear,
+        tip: this._t("sol_day_tip", {
+          d: this._day(r.day, { weekday: "short", day: "numeric", month: "short" }),
+          a: r.actual === null ? "–" : this._num(r.actual),
+          e: r.expected === null ? "–" : this._num(r.expected),
+          x,
+        }),
+      };
+    });
+    const labels = rows.map((r) => this._day(r.day, { day: "numeric" }));
+    return `<section class="chart"><h3>${esc(this._t("sol_days"))}</h3><p class="read">${esc(this._t("sol_days_read"))}</p>
+      ${this._bars(items, { unit: "kWh", digits: 0, labels, labelEvery: 3, excess: false })}
+      ${this._legend([
+        ["", "var(--ww-bar)", this._t("legend_actual")],
+        ["", "var(--ww-muted)", this._t("legend_cloudy")],
+        ["line", "", this._t("legend_clean")],
+      ])}</section>`;
+  }
+
+  _solarMonths(d) {
+    const months = (d.solar_months || []).filter((m, i, all) => m.actual !== null || all.slice(0, i).some((x) => x.actual !== null));
+    if (!months.length) return "";
+    const items = months.map((m) => ({
+      actual: m.actual,
+      expected: m.previous_year,
+      tip: this._t("sol_month_tip", {
+        m: this._day(`${m.month}-01`, { month: "long", year: "numeric" }),
+        a: m.actual === null ? "–" : this._num(m.actual, 0),
+        p: m.previous_year === null ? "–" : this._num(m.previous_year, 0),
+        s: m.sun === null ? "–" : this._num(m.sun, 0),
+        sp: m.sun_previous_year === null ? "–" : this._num(m.sun_previous_year, 0),
+        r: m.ratio === null ? "–" : this._num(m.ratio, 0),
+      }),
+    }));
+    const labels = months.map((m) => this._day(`${m.month}-01`, { month: "short" }));
+    const years = (d.solar_years || [])
+      .map((y) => `<dt>${y.year}</dt><dd>${esc(this._t("sol_year_v", { a: this._num(y.actual, 0), s: this._num(y.sun, 0), n: y.days }))}</dd>`)
+      .join("");
+    return `<section class="chart"><h3>${esc(this._t("sol_months"))}</h3><p class="read">${esc(this._t("sol_months_read"))}</p>
+      ${this._bars(items, { unit: "kWh", digits: 0, height: 130, labels, excess: false })}
+      ${this._legend([
+        ["", "var(--ww-bar)", this._t("legend_this_year")],
+        ...(months.some((m) => m.previous_year !== null) ? [["line", "", this._t("legend_last_year")]] : []),
+      ])}
+      ${years ? `<h3 style="margin-top:18px">${esc(this._t("sol_years"))}</h3><dl class="years">${years}</dl>` : ""}</section>`;
+  }
+
+  _solarHealth(d) {
+    const s = d.solar;
+    if (s.status === "learning") return "";
+    const lines = [];
+    lines.push(s.drop_pct >= 5 ? esc(this._t("sol_drop", { p: this._num(s.drop_pct, 0) })) : esc(this._t("sol_drop_none")));
+    if (s.voltage_now) {
+      lines.push(
+        esc(
+          s.voltage_ref
+            ? this._t("sol_voltage", { v: this._num(s.voltage_now, 0), r: this._num(s.voltage_ref, 0) })
+            : this._t("sol_voltage_now", { v: this._num(s.voltage_now, 0) })
+        )
+      );
+    }
+    if ((s.shade_hours || []).length) {
+      const h = s.shade_hours;
+      lines.push(esc(this._t("sol_shade", { h: `${h[0]}h–${h[h.length - 1] + 1}h` })));
+    } else if (s.degradation_days >= 380) {
+      lines.push(esc(this._t("sol_shade_none")));
+    }
+    lines.push(
+      esc(
+        s.degradation_pct_year !== null && s.degradation_pct_year !== undefined
+          ? this._t("sol_degradation", { p: this._num(s.degradation_pct_year, 1) })
+          : this._t("sol_degradation_wait", { n: s.degradation_days })
+      )
+    );
+    return `<section class="chart"><h3>${esc(this._t("sol_health"))}</h3>${lines.map((l) => `<p class="read">${l}</p>`).join("")}</section>`;
+  }
+
+  _solarSetup(d) {
+    const c = d.solar_config || {};
+    const rows = [];
+    let panels = this._t("sol_l_panels_v", { k: this._num(c.kwp, 2), t: this._num(c.tilt, 0), a: this._num(c.azimuth, 0) });
+    if (c.panels) panels += `; ${this._t("sol_l_string", { n: c.panels })}`;
+    rows.push([this._t("sol_l_panels"), esc(panels)]);
+    let source = esc(this._t(c.open_meteo ? "sol_l_source_om" : "sol_l_source_cs"));
+    if (d.weather_error) source += `<br>${esc(this._t("sol_l_weather_error", { e: d.weather_error }))}`;
+    rows.push([this._t("sol_l_source"), source]);
+    if (c.price_entity) {
+      const st = this._hass.states[c.price_entity];
+      rows.push([this._t("sol_l_price"), esc(st ? st.attributes.friendly_name || c.price_entity : c.price_entity)]);
+    } else if (c.price_fixed) {
+      rows.push([this._t("sol_l_price"), esc(this._t("sol_l_price_fixed", { v: this._money(c.price_fixed) }))]);
+    }
+    rows.push([this._t("l_confidence"), `${d.confidence ?? 0}%`]);
+    rows.push([this._t("l_sensitivity"), this._t(`sens_${d.sensitivity}`)]);
+    const th = [
+      this._t("sol_th_soiling", { v: this._num(c.soiling_pct, 1) }),
+      this._t("sol_th_rain", { v: this._num(c.rain_mm, 1) }),
+      this._t("sol_th_drop", { v: this._num(c.drop_pct, 0) }),
+      ...(c.voltage_entity ? [this._t("sol_th_voltage", { v: this._num(c.voltage_pct, 1) })] : []),
+      this._t("sol_th_stopped"),
+      this._t("sol_th_shade", { v: this._num(c.shade_pct, 0) }),
+    ];
+    rows.push([this._t("sol_l_thresholds"), `<ul>${th.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`]);
+    if ((d.cleanings || []).length) {
+      rows.push([this._t("sol_l_cleanings"), esc(d.cleanings.map((x) => this._day(x, { day: "numeric", month: "short", year: "numeric" })).join(", "))]);
+    }
+    const acc = c.accepted || {};
+    const fb = [];
+    const fmt = (x) => this._day(x, { day: "numeric", month: "short" });
+    if (acc.soiling_accepted) fb.push(this._t("sol_acc_soiling", { d: fmt(acc.soiling_accepted) }));
+    if (acc.drop_from) fb.push(this._t("sol_acc_drop", { d: fmt(acc.drop_from) }));
+    if (acc.voltage_from) fb.push(this._t("sol_acc_voltage", { d: fmt(acc.voltage_from) }));
+    if ((acc.shade_accepted || []).length) fb.push(this._t("sol_acc_shade", { h: acc.shade_accepted.map((h) => `${h}h`).join(", ") }));
+    rows.push([this._t("l_feedback"), fb.length ? `<ul>${fb.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : esc(this._t("fb_none"))]);
+    const src = this._hass.states[c.production_entity];
+    rows.push([this._t("l_sources"), esc(src ? src.attributes.friendly_name || c.production_entity : c.production_entity)]);
+    return `<section class="learned"><h3>${esc(this._t("sol_setup"))}</h3><dl>${rows
+      .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`)
+      .join("")}</dl></section>`;
+  }
+
   // ------------------------------------------------------------ learned
 
   _learned(d) {
@@ -1128,7 +1495,7 @@ class WattWatchPanel extends HTMLElement {
     const act = el.dataset.act;
     if (act === "back") {
       this._back();
-    } else if (act === "refresh" || act === "snooze" || act === "mark_normal") {
+    } else if (act === "refresh" || act === "snooze" || act === "mark_normal" || act === "cleaned") {
       this._action(this._selected, act, el.dataset.key);
     }
   }
