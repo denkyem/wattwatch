@@ -1132,7 +1132,6 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
             "kind": self.options.get(CONF_KIND, DEFAULT_KIND),
             "status": data.status if data else STATUS_NO_DATA,
             "confidence": confidence,
-            **solar,
             "actual_so_far": a.actual_so_far if a else None,
             "expected_so_far": a.expected_so_far if a else None,
             "expected_today": a.expected_today if a else None,
@@ -1150,6 +1149,7 @@ class WattWatchCoordinator(DataUpdateCoordinator[WattWatchData]):
                 {"key": f.key, "detector": f.detector, "message": format_message(self.monitor_name, f, language)}
                 for f in (data.active if data else [])
             ],
+            **solar,
         }
 
     async def async_detail(self) -> dict[str, Any]:
