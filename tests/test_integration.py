@@ -586,6 +586,22 @@ async def test_solar_monitor(recorder_mock, hass: HomeAssistant, hass_ws_client,
     assert detail["kind"] == "solar" and detail["solar"]["clear_days"] >= 30
     assert len(detail["solar_days"]) == 30 and detail["solar_months"]
     assert detail["solar_config"]["kwp"] == 2.4
+    today = dt_util.now().date()
+    assert detail["solar_day"]["day"] == today.isoformat() and detail["solar_day"]["today"]
+    assert detail["solar_day"]["hours"] and detail["solar_day"]["expected"] is not None
+
+    past = (today - timedelta(days=5)).isoformat()
+    await client.send_json_auto_id({"type": "wattwatch/solar_day", "entry_id": entry.entry_id, "day": past})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    day = msg["result"]
+    assert day["day"] == past and not day["today"] and day["first_day"] <= past
+    assert day["actual"] > 0 and day["expected"] is not None
+    assert 0.7 < day["actual"] / day["expected"] < 1.3
+    assert not any(h["actual"] is None and (h["expected"] or 0) > 0 for h in day["hours"] if h["hour"] < 23)
+    await client.send_json_auto_id({"type": "wattwatch/solar_day", "entry_id": entry.entry_id, "day": "ontem"})
+    msg = await client.receive_json()
+    assert not msg["success"]
 
     await client.send_json_auto_id({"type": "wattwatch/action", "entry_id": entry.entry_id, "action": "cleaned"})
     msg = await client.receive_json()

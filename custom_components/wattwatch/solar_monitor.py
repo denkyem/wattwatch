@@ -55,10 +55,13 @@ from .solar import (
     SolarMemory,
     SolarResult,
     SolarSettings,
+    clean_level,
     clear_sky_poa,
     daily_series,
     daily_voltage,
     evaluate,
+    hour_rows,
+    hour_shape,
     hourly_loss,
     monthly_series,
     reference_kwh,
@@ -640,25 +643,45 @@ class SolarMonitor:
             _LOGGER.debug("%s: Energy solar forecast unavailable: %s", self.c.monitor_name, err)
             return None
 
-    def today_series(self, now: datetime) -> list[dict]:
+    def day_detail(self, day: date, now: datetime) -> dict[str, Any]:
+        """One day hour by hour, for the page (today, or any day with data)."""
+        today = now.date()
         r = self.result
-        ratio = (r.ratio_clean or r.ratio_now) if r else None
-        slots = self.hours.get(now.date()) or [None] * 24
-        out = []
-        for h, o in enumerate(slots):
-            if o is None or o.clear_poa <= 0:
-                continue
-            irr = o.poa if o.poa is not None else None
-            expected = round(reference_kwh(irr, o.temp, self.kwp) * ratio, 3) if ratio and irr is not None else None
-            done = h < now.hour
-            out.append({"hour": h, "actual": round(o.actual, 3) if o.actual is not None and done else None, "expected": expected})
-        return out
+        if day >= today:
+            level = (r.ratio_clean or r.ratio_now) if r else None
+        else:
+            level = clean_level(self.days, day, today)
+        shape = hour_shape(self.days, min(day, today), today)
+        slots = self.hours.get(day) or [None] * 24
+        rows = hour_rows(
+            slots,
+            self.kwp,
+            level,
+            shape,
+            done_before=now.hour if day == today else (0 if day > today else 24),
+            weather=self.uses_open_meteo,
+        )
+        s = self.days.get(day)
+        has_exp = any(x["expected"] is not None for x in rows)
+        return {
+            "day": day.isoformat(),
+            "today": day == today,
+            "first_day": min(self.days).isoformat() if self.days else None,
+            "hours": rows,
+            "actual": round(sum(x["actual"] or 0 for x in rows), 2),
+            "expected": round(sum(x["expected"] or 0 for x in rows), 2) if has_exp else None,
+            "level": None if level is None else round(level * 100, 1),
+            "ratio": None if not s or s.ratio is None or day >= today else round(s.ratio * 100, 1),
+            "clear": bool(s and s.clear and day < today),
+            "cloud": None if not s or s.cloud is None else round(s.cloud),
+            "rain": None if not s or s.rain_mm is None else round(s.rain_mm, 1),
+        }
 
     def summary(self, now: datetime) -> dict[str, Any]:
         r = self.result
-        today = self.today_series(now)
-        actual = sum(x["actual"] or 0 for x in today)
-        expected_day = sum(x["expected"] or 0 for x in today) if any(x["expected"] is not None for x in today) else None
+        day = self.day_detail(now.date(), now)
+        actual = day["actual"]
+        expected_day = day["expected"]
         return {
             "solar_ratio": None if not r or r.ratio_now is None else round(r.ratio_now * 100, 1),
             "soiling_pct": None if not r or r.soiling_pct is None else round(r.soiling_pct, 1),
@@ -674,7 +697,7 @@ class SolarMonitor:
         s = self.settings()
         return {
             "solar": r.as_dict() if r else None,
-            "solar_today": self.today_series(now),
+            "solar_day": self.day_detail(today, now),
             "solar_days": daily_series(self.days, today, (r.ratio_clean or r.ratio_now) if r else None),
             "solar_months": monthly_series(self.days, today),
             "solar_years": yearly_series(self.days),

@@ -16,9 +16,12 @@ from custom_components.wattwatch.solar import (
     HourObs,
     SolarMemory,
     SolarSettings,
+    clean_level,
     clear_sky_poa,
     daily_series,
     evaluate,
+    hour_rows,
+    hour_shape,
     hourly_loss,
     monthly_series,
     reference_kwh,
@@ -266,6 +269,30 @@ def test_series_for_the_page():
     assert len(series) == 30 and series[-1]["expected"] and abs(series[-1]["actual"] - series[-1]["expected"]) < 0.5
     months = monthly_series(days, TODAY)
     assert len(months) == 12 and months[-2]["previous_year"] is not None and months[-2]["ratio"] is not None
+
+
+def test_clean_line_follows_the_afternoon_shade_hour_by_hour():
+    shade = {14: 0.3, 15: 0.4}
+    days, hours = make_days(40, hour_factor=shade)
+    day = TODAY - timedelta(days=3)
+    level = clean_level(days, day, TODAY)
+    assert level is not None and 0.6 < level < 0.95
+    shape = hour_shape(days, day, TODAY)
+    assert shape[14] is not None and shape[14] < 0.5 and shape[10] > 1.0
+    rows = hour_rows(hours[day], KWP, level, shape)
+    by = {r["hour"]: r for r in rows}
+    for h in (10, 12, 14, 15):
+        assert abs(by[h]["expected"] - by[h]["actual"]) <= 0.1 * by[h]["actual"] + 0.02, (h, by[h])
+    assert abs(sum(r["expected"] or 0 for r in rows) - sum(r["actual"] or 0 for r in rows)) < 0.05 * sum(
+        r["actual"] or 0 for r in rows
+    )
+    # without the hour profile the line would overshoot the shaded hours
+    flat = hour_rows(hours[day], KWP, level, [None] * 24)
+    assert {r["hour"]: r for r in flat}[14]["expected"] > 2 * by[14]["actual"]
+    # today: only the hours already gone have a production bar
+    partial = hour_rows(hours[day], KWP, level, shape, done_before=12)
+    assert all(r["actual"] is None for r in partial if r["hour"] >= 12)
+    assert any(r["actual"] for r in partial if r["hour"] < 12)
 
 
 def test_open_meteo_parsing_and_azimuth():

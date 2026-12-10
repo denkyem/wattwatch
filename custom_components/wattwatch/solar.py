@@ -55,6 +55,7 @@ GAMMA = -0.004  # power temperature coefficient of the panels, per °C
 BETA_V = -0.0029  # voltage (at maximum power) temperature coefficient, per °C
 NOCT_RISE = 0.03  # cell temperature above the air, °C per W/m² (NOCT ≈ 45 °C)
 MIN_POA_HOUR = 100.0  # W/m²: hours with less light are too uncertain to count
+MIN_POA_PROFILE = 30.0  # W/m²: enough light to learn the shape of the day (shade at sunrise, sunset)
 MIN_REF_SHARE = 0.2  # a day counts when its usable hours make >= 0.2 kWh per kWp
 CLEAR_CLOUD_MAX = 30.0  # %, mean cloud cover in the daylight hours of a clear day
 CLEAR_SHARE = 0.6  # a clear day gets at least 60% of the clear-sky irradiance
@@ -209,11 +210,13 @@ def summarize_day(
         if irr >= 50 and h.cloud is not None:
             clouds.append(h.cloud)
         clipped = bool(inverter_kw) and h.actual >= 0.97 * float(inverter_kw)
-        if irr < MIN_POA_HOUR or clipped or ref <= 0:
+        if clipped or ref <= 0 or irr < MIN_POA_PROFILE:
             continue
+        out.hour_ratio[i] = h.actual / ref
+        if irr < MIN_POA_HOUR:
+            continue  # counts for the shape of the day, not for the day's efficiency
         used_act += h.actual
         used_ref += ref
-        out.hour_ratio[i] = h.actual / ref
     if used_ref >= MIN_REF_SHARE * kwp:
         out.ratio = used_act / used_ref
     out.cloud = sum(clouds) / len(clouds) if clouds else None
@@ -621,6 +624,68 @@ def daily_voltage(hours: Hours, volts: dict[tuple[date, int], float], kwp: float
         if len(vals) >= 2:
             out[d] = median(vals)
     return out
+
+
+def hour_shape(days: dict[date, SolarDay], center: date, today: date, half: int = YEAR_HALF_WINDOW) -> list[float | None]:
+    """How each hour of the day does against the whole day, on the sunny days around a day.
+
+    Shade at a given hour (a building in the afternoon) makes that hour do worse
+    than the day's average and the others better; this is that pattern, learned
+    from the sunny days within two weeks (a month when there are few).
+    """
+    for span in (half, 2 * half):
+        near = [
+            s
+            for d, s in days.items()
+            if s.clear and s.ratio is not None and d < today and d != center and abs((d - center).days) <= span
+        ]
+        if len(near) >= 4:
+            rel, _ = _hour_profile(near)
+            return rel
+    return [None] * 24
+
+
+def clean_level(days: dict[date, SolarDay], center: date, today: date, half: int = YEAR_HALF_WINDOW) -> float | None:
+    """Efficiency of clean panels around a past day: the best quarter of the sunny days near it."""
+    for span in (half, 2 * half, 4 * half):
+        ratios = sorted(
+            s.ratio
+            for d, s in days.items()
+            if s.clear and s.ratio is not None and d < today and d != center and abs((d - center).days) <= span
+        )
+        if len(ratios) >= 3:
+            return ratios[min(len(ratios) - 1, int(round(0.75 * (len(ratios) - 1))))]
+    return None
+
+
+def hour_rows(
+    slots: list[HourObs | None],
+    kwp: float,
+    level: float | None,
+    shape: list[float | None],
+    done_before: int = 24,
+    weather: bool = True,
+) -> list[dict]:
+    """One day hour by hour: production and what clean panels would have made."""
+    rows = []
+    for h, o in enumerate(slots[:24]):
+        if o is None or o.clear_poa <= 0:
+            continue
+        irr = o.poa if weather else o.clear_poa
+        expected = None
+        if level and irr is not None:
+            expected = round(reference_kwh(irr, o.temp, kwp) * level * (shape[h] or 1.0), 3)
+        rows.append(
+            {
+                "hour": h,
+                "actual": round(o.actual, 3) if o.actual is not None and h < done_before else None,
+                "expected": expected,
+                "sun": None if irr is None else round(irr),
+                "cloud": None if o.cloud is None else round(o.cloud),
+                "rain": None if o.precip is None else round(o.precip, 1),
+            }
+        )
+    return rows
 
 
 # ------------------------------------------------------------------ stopped (hourly)

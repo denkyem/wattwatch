@@ -223,7 +223,7 @@ Leave it off for appliances that only run when someone starts them (machines, ov
 
 ## Solar panels
 
-A day's production only means something next to the sunlight of that day. The **Solar panels** monitor compares, hour by hour, what the panels produced with what their peak power would give with the sunlight that fell on them, corrected for heat (hot panels produce less). That ratio is the **efficiency** (the "performance ratio"). It hides the weather, so what is left are the panels themselves.
+A day's production only means something next to the sunlight of that day. The **Solar panels** monitor compares, hour by hour, what the panels produced with what their peak power would give with the sunlight that fell on them, corrected for heat (hot panels produce less). That ratio is the **efficiency** (the "performance ratio"). It hides the weather, so what is left are the panels themselves. The *clean panels* line on the page is built hour by hour: each hour keeps its usual share from the sunny days around that date, so a tree or a chimney that shades the panels every afternoon does not count as a fault.
 
 ### What it needs
 
@@ -260,7 +260,7 @@ The limits (5%, 5 mm, the sudden drop) can be changed in the monitor's **Advance
 
 ### On the page
 
-Efficiency now and right after the last cleaning; today hour by hour against clean panels (and the Energy dashboard's forecast, if there is one); soiling, energy lost and rain coming; the last 30 days against what clean panels would have made (cloudy days faded); production per month against the same month last year, with the sunlight of each; years; the panels and string checks; and how it is set up.
+Efficiency now and right after the last cleaning; today hour by hour against clean panels (and the Energy dashboard's forecast, if there is one), and any earlier day with the ‹ › arrows or by clicking a day in the last 30 days; soiling, energy lost and rain coming; the last 30 days against what clean panels would have made (cloudy days faded); production per month against the same month last year, with the sunlight of each; years; the panels and string checks; and how it is set up.
 
 ## WattWatch page
 

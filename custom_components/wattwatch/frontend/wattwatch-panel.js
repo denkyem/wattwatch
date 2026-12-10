@@ -1,5 +1,5 @@
 /* WattWatch sidebar page: every monitor, what it learned, and the alerts it sent. */
-const WWP_VERSION = "0.8.0";
+const WWP_VERSION = "0.8.1";
 
 const TXT = {
   en: {
@@ -119,6 +119,15 @@ const TXT = {
     sol_eff_explain: "Efficiency is the production divided by what the peak power would give with the sunlight that fell on the panels, corrected for heat. It hides the weather; only sunny days are used to judge the panels.",
     sol_learning: "Learning: {n} of {m} sunny days.",
     sol_today: "Today",
+    sol_yesterday: "Yesterday",
+    sol_prev: "Previous day",
+    sol_next: "Next day",
+    sol_day_read: "{a} kWh. Clean panels would have made {e} kWh with that day's sunlight.",
+    sol_day_ratio_read: "Sunny day: efficiency {r}%.",
+    sol_day_cloudy_read: "Cloudy day ({c}% cloud cover): not used to judge the panels.",
+    sol_day_rain_read: "Rain: {r} mm.",
+    sol_day_nodata: "No data for this day.",
+    sol_hour_tip: "{h}h–{h2}h: {a} kWh, clean panels {e} kWh; sunlight {s} W/m²",
     sol_today_read: "{a} kWh so far. With the forecast sunlight, clean panels would make {e} kWh today.",
     sol_today_read_noexp: "{a} kWh so far.",
     sol_forecast_energy: "Forecast in the Energy dashboard: {f} kWh.",
@@ -135,7 +144,7 @@ const TXT = {
     sol_clean_rain: "Heavy rain is coming: it should clean them for free.",
     sol_clean_ok: "No cleaning needed (recommended from {t}%).",
     sol_days: "Last 30 days",
-    sol_days_read: "Bars: production. Line: what clean panels would have made with each day's sunlight. Faded bars are cloudy days, not used to judge the panels.",
+    sol_days_read: "Bars: production. Line: what clean panels would have made with each day's sunlight. Faded bars are cloudy days, not used to judge the panels. Click a day to see it hour by hour.",
     sol_day_tip: "{d}: {a} kWh, clean panels {e} kWh{x}",
     sol_day_ratio: ", efficiency {r}%",
     sol_day_cloudy: " (cloudy)",
@@ -294,6 +303,15 @@ const TXT = {
     sol_eff_explain: "A eficiência é a produção a dividir pelo que a potência de pico daria com a luz que caiu nos painéis, corrigida pelo calor. Esconde o tempo que fez; só os dias de sol servem para avaliar os painéis.",
     sol_learning: "A aprender: {n} de {m} dias de sol.",
     sol_today: "Hoje",
+    sol_yesterday: "Ontem",
+    sol_prev: "Dia anterior",
+    sol_next: "Dia seguinte",
+    sol_day_read: "{a} kWh. Painéis limpos teriam dado {e} kWh com a luz desse dia.",
+    sol_day_ratio_read: "Dia de sol: eficiência {r}%.",
+    sol_day_cloudy_read: "Dia com nuvens ({c}%): não serve para avaliar os painéis.",
+    sol_day_rain_read: "Chuva: {r} mm.",
+    sol_day_nodata: "Sem dados para este dia.",
+    sol_hour_tip: "{h}h–{h2}h: {a} kWh, painéis limpos {e} kWh; sol {s} W/m²",
     sol_today_read: "{a} kWh até agora. Com o sol previsto, painéis limpos dariam {e} kWh hoje.",
     sol_today_read_noexp: "{a} kWh até agora.",
     sol_forecast_energy: "Previsão no painel de Energia: {f} kWh.",
@@ -310,7 +328,7 @@ const TXT = {
     sol_clean_rain: "Vem aí chuva forte: deve limpá-los de graça.",
     sol_clean_ok: "Não é preciso limpar (recomenda a partir de {t}%).",
     sol_days: "Últimos 30 dias",
-    sol_days_read: "Barras: produção. Linha: o que painéis limpos teriam dado com o sol de cada dia. As barras esbatidas são dias nublados, que não servem para avaliar os painéis.",
+    sol_days_read: "Barras: produção. Linha: o que painéis limpos teriam dado com o sol de cada dia. As barras esbatidas são dias nublados, que não servem para avaliar os painéis. Clica num dia para o ver hora a hora.",
     sol_day_tip: "{d}: {a} kWh, painéis limpos {e} kWh{x}",
     sol_day_ratio: ", eficiência {r}%",
     sol_day_cloudy: " (nublado)",
@@ -486,6 +504,12 @@ section.chart h3, section.learned h3 { margin: 0; font-size: 16px; font-weight: 
   font-variant-numeric: tabular-nums; box-shadow: 0 2px 8px rgba(0,0,0,.18);
 }
 .hit { fill: transparent; cursor: default; }
+.hit.pick { cursor: pointer; }
+.chart-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.chart-head h3 { margin: 0; }
+.daynav { display: flex; align-items: center; gap: 2px; }
+.iconbtn.sm { width: 36px; height: 36px; }
+.iconbtn:disabled { opacity: .3; cursor: default; }
 .hit:hover + .hov, .hit.on + .hov { opacity: 1; }
 .hov { opacity: 0; fill: color-mix(in srgb, var(--ww-ink) 7%, transparent); pointer-events: none; }
 
@@ -537,6 +561,8 @@ class WattWatchPanel extends HTMLElement {
     this._tab = "monitors";
     this._monitors = null;
     this._details = {};
+    this._solarSel = {};
+    this._solarDayCache = {};
     this._alerts = null;
     this._selected = null;
     this._busy = {};
@@ -930,7 +956,8 @@ class WattWatchPanel extends HTMLElement {
     }
     // hit targets (whole column), hover tint after it
     items.forEach((it, i) => {
-      svg += `<rect class="hit" data-tip="${esc(it.tip)}" data-i="${i}" x="${i * 10}" y="0" width="10" height="${H}"/><rect class="hov" x="${i * 10}" y="0" width="10" height="${H}"/>`;
+      const pick = it.day ? ` data-day="${esc(it.day)}"` : "";
+      svg += `<rect class="hit${it.day ? " pick" : ""}"${pick} data-tip="${esc(it.tip)}" data-i="${i}" x="${i * 10}" y="0" width="10" height="${H}"/><rect class="hov" x="${i * 10}" y="0" width="10" height="${H}"/>`;
     });
     const yl = ticks
       .map((t) => `<span class="yl" style="top:${(y(t) / H) * 100}%">${esc(this._num(t, t < 1 ? 2 : digits))} ${esc(unit)}</span>`)
@@ -1169,27 +1196,89 @@ class WattWatchPanel extends HTMLElement {
       <p class="read">${esc(this._t("sol_eff_explain"))}</p></section>`;
   }
 
+  _solarDayData(d) {
+    const id = this._selected;
+    const sel = this._solarSel[id];
+    if (!sel || sel === (d.solar_day || {}).day) return d.solar_day;
+    return this._solarDayCache[`${id}:${sel}`] || null;
+  }
+
+  async _solarGo(day) {
+    const id = this._selected;
+    const d = this._details[id];
+    if (!d) return;
+    const today = (d.solar_day || {}).day;
+    this._solarSel[id] = day;
+    const key = `${id}:${day}`;
+    if (day !== today && !this._solarDayCache[key]) {
+      this._render();
+      try {
+        this._solarDayCache[key] = await this._hass.callWS({ type: "wattwatch/solar_day", entry_id: id, day });
+      } catch (e) {
+        this._solarDayCache[key] = { day, hours: [], error: true };
+      }
+    }
+    this._render();
+    const sec = this.shadowRoot.querySelector("#solar-day");
+    if (sec && sec.getBoundingClientRect().top < 0) sec.scrollIntoView({ block: "start" });
+  }
+
+  _shiftDay(iso, n) {
+    const [y, m, dd] = iso.split("-").map(Number);
+    const t = new Date(Date.UTC(y, m - 1, dd + n));
+    return t.toISOString().slice(0, 10);
+  }
+
   _solarToday(d) {
-    const rows = (d.solar_today || []).filter((r) => r.expected !== null || r.actual !== null);
-    if (!rows.length) return "";
+    const today = (d.solar_day || {}).day;
+    if (!today) return "";
+    const sel = this._solarSel[this._selected] || today;
+    const data = this._solarDayData(d);
+    const first = (d.solar_day || {}).first_day;
+    const prev = this._shiftDay(sel, -1);
+    const next = this._shiftDay(sel, 1);
+    const title =
+      sel === today
+        ? this._t("sol_today")
+        : sel === this._shiftDay(today, -1)
+          ? this._t("sol_yesterday")
+          : this._day(sel, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    const nav = `<div class="daynav">
+      <button class="iconbtn sm" data-act="sday" data-day="${prev}" ${first && prev < first ? "disabled" : ""} aria-label="${esc(this._t("sol_prev"))}"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+      <button class="iconbtn sm" data-act="sday" data-day="${next}" ${next > today ? "disabled" : ""} aria-label="${esc(this._t("sol_next"))}"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
+      ${sel !== today ? `<button class="btn" data-act="sday" data-day="${today}">${esc(this._t("sol_today"))}</button>` : ""}
+    </div>`;
+    const head = `<div class="chart-head"><h3>${esc(title)}</h3>${nav}</div>`;
+    if (!data) return `<section class="chart" id="solar-day">${head}<div class="skeleton"></div></section>`;
+    const rows = (data.hours || []).filter((r) => r.expected !== null || r.actual !== null);
+    if (!rows.length) return `<section class="chart" id="solar-day">${head}<p class="read">${esc(this._t("sol_day_nodata"))}</p></section>`;
     const items = rows.map((r) => ({
       actual: r.actual,
       expected: r.expected,
-      tip: this._t("hour_tip", {
+      tip: this._t("sol_hour_tip", {
         h: r.hour,
         h2: r.hour + 1,
         a: r.actual === null ? "–" : this._num(r.actual, 2),
         e: r.expected === null ? "–" : this._num(r.expected, 2),
+        s: r.sun === null ? "–" : this._num(r.sun, 0),
       }),
     }));
-    const a = rows.reduce((t, r) => t + (r.actual || 0), 0);
-    const hasExp = rows.some((r) => r.expected !== null);
-    const e = rows.reduce((t, r) => t + (r.expected || 0), 0);
-    let read = this._t(hasExp ? "sol_today_read" : "sol_today_read_noexp", { a: `<b>${this._num(a)}</b>`, e: `<b>${this._num(e)}</b>` });
-    if (d.energy_forecast_today !== null && d.energy_forecast_today !== undefined) {
-      read += ` ${esc(this._t("sol_forecast_energy", { f: this._num(d.energy_forecast_today) }))}`;
+    const hasExp = data.expected !== null && data.expected !== undefined;
+    let read;
+    if (data.today) {
+      read = this._t(hasExp ? "sol_today_read" : "sol_today_read_noexp", { a: `<b>${this._num(data.actual)}</b>`, e: `<b>${this._num(data.expected)}</b>` });
+      if (d.energy_forecast_today !== null && d.energy_forecast_today !== undefined) {
+        read += ` ${esc(this._t("sol_forecast_energy", { f: this._num(d.energy_forecast_today) }))}`;
+      }
+    } else {
+      read = this._t(hasExp ? "sol_day_read" : "sol_today_read_noexp", { a: `<b>${this._num(data.actual)}</b>`, e: `<b>${this._num(data.expected)}</b>` });
+      const extra = [];
+      if (data.clear && data.ratio !== null) extra.push(this._t("sol_day_ratio_read", { r: this._num(data.ratio, 0) }));
+      else if (data.cloud !== null && data.cloud !== undefined) extra.push(this._t("sol_day_cloudy_read", { c: this._num(data.cloud, 0) }));
+      if (data.rain) extra.push(this._t("sol_day_rain_read", { r: this._num(data.rain, 1) }));
+      if (extra.length) read += ` ${esc(extra.join(" "))}`;
     }
-    return `<section class="chart"><h3>${esc(this._t("sol_today"))}</h3><p class="read">${read}</p>
+    return `<section class="chart" id="solar-day">${head}<p class="read">${read}</p>
       ${this._bars(items, { unit: "kWh", digits: 1, labels: rows.map((r) => `${r.hour}h`), labelEvery: 2, excess: false })}
       ${this._legend([
         ["", "var(--ww-bar)", this._t("legend_actual")],
@@ -1241,6 +1330,7 @@ class WattWatchPanel extends HTMLElement {
         actual: r.actual,
         expected: r.expected,
         muted: !r.clear,
+        day: r.day,
         tip: this._t("sol_day_tip", {
           d: this._day(r.day, { weekday: "short", day: "numeric", month: "short" }),
           a: r.actual === null ? "–" : this._num(r.actual),
@@ -1473,6 +1563,11 @@ class WattWatchPanel extends HTMLElement {
     const el = path.find((n) => n instanceof Element && (n.dataset.tab || n.dataset.sel || n.dataset.act || n.classList.contains("hit")));
     if (!el) return;
     if (el.classList && el.classList.contains("hit")) {
+      if (el.dataset.day) {
+        this._tipHide(null, true);
+        this._solarGo(el.dataset.day);
+        return;
+      }
       this._tipShow({ target: el, composedPath: () => [el] }, true);
       return;
     }
@@ -1495,6 +1590,8 @@ class WattWatchPanel extends HTMLElement {
     const act = el.dataset.act;
     if (act === "back") {
       this._back();
+    } else if (act === "sday") {
+      if (!el.disabled) this._solarGo(el.dataset.day);
     } else if (act === "refresh" || act === "snooze" || act === "mark_normal" || act === "cleaned") {
       this._action(this._selected, act, el.dataset.key);
     }

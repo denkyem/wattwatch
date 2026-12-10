@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 — 2026-12-10
+
+- Solar: the *Clean panels* line is now worked out **hour by hour**. Each hour gets its own share, learned from the sunny days around that date, so it follows the shade of the morning or the afternoon instead of spreading one daily figure over the whole day. *Expected today* is more accurate too.
+- Solar page: the day chart can go **back in time**. Use ‹ › to move day by day, or click a day in *Last 30 days* to see it hour by hour, with that day's sunlight, efficiency (sunny days), cloud and rain. It goes back to the first day with data.
+- New `wattwatch/solar_day` websocket command (one day, hour by hour).
+
 ## 0.8.0 — 2026-12-09
 
 - **Solar panels**, a new kind of monitor: compares the production hour by hour with the sunlight that fell on the panels (Open-Meteo, on by default; or a clear-sky model), corrected for heat, and judges the panels on sunny days only.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 import voluptuous as vol
@@ -9,6 +10,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .coordinator import WattWatchCoordinator
@@ -32,6 +34,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_detail)
     websocket_api.async_register_command(hass, ws_alerts)
     websocket_api.async_register_command(hass, ws_action)
+    websocket_api.async_register_command(hass, ws_solar_day)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "wattwatch/monitors"})
@@ -53,6 +56,24 @@ async def ws_detail(hass: HomeAssistant, connection: websocket_api.ActiveConnect
         connection.send_error(msg["id"], "not_found", "Monitor not found")
         return
     connection.send_result(msg["id"], await coordinator.async_detail())
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "wattwatch/solar_day", vol.Required("entry_id"): str, vol.Required("day"): str}
+)
+@callback
+def ws_solar_day(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A solar monitor's day, hour by hour."""
+    coordinator = _find(hass, msg["entry_id"])
+    if coordinator is None or coordinator.solar is None:
+        connection.send_error(msg["id"], "not_found", "Solar monitor not found")
+        return
+    try:
+        day = date.fromisoformat(msg["day"])
+    except ValueError:
+        connection.send_error(msg["id"], "invalid_format", "Day must be YYYY-MM-DD")
+        return
+    connection.send_result(msg["id"], coordinator.solar.day_detail(day, dt_util.now()))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "wattwatch/alerts"})
